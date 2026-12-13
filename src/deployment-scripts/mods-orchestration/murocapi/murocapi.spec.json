@@ -2,7 +2,7 @@
     "schemaVersion":  1,
     "componentId":  "murocapi",
     "generatedAt":  "2026-10-30T20:24:05.1117664+08:00",
-    "installOrderAfter":  "display-mgmt",
+    "installOrderAfter":  "anim-safe",
     "designOverrides":  {
 
                         },

@@ -68,7 +68,6 @@ $failureText = ''
 $failurePhase = 'wrapper'
 $mainDiagnostic = ''
 $engineDiagnostic = ''
-$popupDiagnostic = ''
 $modsRecovery = ''
 $exitCode = 90
 $rebootRequired = $false
@@ -93,13 +92,9 @@ function Write-InstallProgress {
     } catch { }
 }
 function Invoke-LoggedPowerShell {
-    param([string[]]$ArgumentList, [ref]$FirstDiagnostic, [ref]$PopupDiagnostic)
+    param([string[]]$ArgumentList, [ref]$FirstDiagnostic)
     $first = ''
     $expectFileDetail = $false
-    $inPopupStep = $false
-    $popupCause = ''
-    $lastChildLine = ''
-    $confirmedPopup = ''
     $writer = $null
     try {
         $dir = Split-Path -Parent $consoleLog
@@ -115,33 +110,6 @@ function Invoke-LoggedPowerShell {
             $recentOutput.Enqueue($s.Substring(0, [Math]::Min($s.Length, 700)))
             # Capture the original component exception before rollback messages or a long
             # tail displace it. Only the child launched for this invocation is observed.
-            if ($null -ne $PopupDiagnostic -and $s -match '^(?:\[\d\d:\d\d:\d\d\]\s+\[INFO\]\s+\[mods\]\s+)?(?:\[\d\d:\d\d:\d\d\]\s+\[ERROR\]\s+|ERROR:\s*)?\[PopupGuard\]\s*(\S.*)$') {
-                $message = One-Line $Matches[1]
-                $confirmedPopup = $message.Substring(0, [Math]::Min($message.Length, 280))
-            } elseif ($null -ne $PopupDiagnostic -and $s -match '^\[\d\d:\d\d:\d\d\]\s+\[INFO\]\s+\[mods\]\s+\[\d\d:\d\d:\d\d\]\s+(.*)$') {
-                $modLine = $Matches[1]
-                if ($modLine -match '^\[STEP\]\s+\[\d+/\d+\]\s+' -or $modLine -match '^\[INFO\]\s+(?:已选组件:|华为电脑管家增强安装包 安装器 v\S+ 开始)') {
-                    $inPopupStep = $modLine -match '^\[STEP\]\s+\[\d+/\d+\]\s+popupguard:'
-                    $popupCause = ''
-                    $lastChildLine = ''
-                    $confirmedPopup = ''
-                } elseif ($inPopupStep -and $modLine -match '^\[INFO\]\s+\[run\]\s+(\S.*)$') {
-                    $message = One-Line $Matches[1]
-                    if ($message -match '^\[PopupGuard\]\s*(\S.*)$') {
-                        $cause = $Matches[1]
-                        $popupCause = $cause.Substring(0, [Math]::Min($cause.Length, 280))
-                    } elseif ($message -match '^(所在位置|At\s)' -and !$popupCause) {
-                        $popupCause = $lastChildLine
-                    } elseif ($message -notmatch '^(\+|~|CategoryInfo|FullyQualifiedErrorId)') {
-                        $lastChildLine = $message.Substring(0, [Math]::Min($message.Length, 280))
-                    }
-                } elseif ($inPopupStep -and $modLine -match '^\[ERROR\]\s+步骤失败[（(]popupguard[）)]\s*[:：]\s*(.+)$') {
-                    $stepError = $Matches[1].Trim()
-                    if ($popupCause) { $confirmedPopup = $popupCause }
-                    elseif ($stepError -notmatch '^脚本退出码\s+\d+') { $confirmedPopup = $stepError.Substring(0, [Math]::Min($stepError.Length, 280)) }
-                    $inPopupStep = $false
-                }
-            }
             if (!$first -and ($s -match '^\s*(ERROR:|\[\d\d:\d\d:\d\d\]\s*\[ERROR\])' -or ($_ -is [Management.Automation.ErrorRecord] -and $s.Trim()))) {
                 $first = One-Line $s
                 $expectFileDetail = $s -match '^\s*ERROR:\s*payload\s+完整性校验失败'
@@ -156,7 +124,6 @@ function Invoke-LoggedPowerShell {
     } finally {
         $ErrorActionPreference = $oldEap
         if ($null -ne $FirstDiagnostic) { $FirstDiagnostic.Value = $first.Substring(0,[Math]::Min($first.Length,900)) }
-        if ($null -ne $PopupDiagnostic) { $PopupDiagnostic.Value = $confirmedPopup }
         if ($writer) { try { $writer.Dispose() } catch { } }
     }
     return $rc
@@ -177,13 +144,12 @@ try {
                 '-ExitFile', $resultFile,
                 '-Yes')
     if (-not [string]::IsNullOrWhiteSpace($PcManagerDir)) { $ivArgs += @('-PcManagerDir', $PcManagerDir) }
-    # 2.0 完整版检测由 Install-V2.ps1 原生处理（跳过 1.1 popupguard，不传无效 -Exclude 参数）
     if ($installMode -eq 'lite') { $ivArgs += '-NoSound' }
     if ($Restart) { $ivArgs += '-Restart' }
     if ($DryRun) { $ivArgs += '-DryRun' }
 
 Write-Host ('[Run-Install-V2] 调用: powershell.exe ' + ($ivArgs -join ' '))
-    $exitCode = Invoke-LoggedPowerShell -ArgumentList $ivArgs -FirstDiagnostic ([ref]$mainDiagnostic) -PopupDiagnostic ([ref]$popupDiagnostic)
+    $exitCode = Invoke-LoggedPowerShell -ArgumentList $ivArgs -FirstDiagnostic ([ref]$mainDiagnostic)
     Write-Host ('[Run-Install-V2] Install-V2 退出码: {0}（耗时 {1:N1}s）' -f $exitCode, ((Get-Date) - $wrapperStart).TotalSeconds)
 }
 catch {
@@ -211,14 +177,10 @@ try {
             $failurePhase = 'main'
             $firstFailure = @($rj.Failures | Where-Object { ![string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -First 1)
             $failureText = if ($firstFailure.Count) { One-Line ([string]$firstFailure[0]) } elseif ($mainDiagnostic) { $mainDiagnostic } else { '主安装返回失败，详细信息见本次控制台记录。' }
-            $failedComponent = if ($rj.ModsFailedComponent) { $rj.ModsFailedComponent } else { $rj.FailedComponent }
-            if ($failedComponent -eq 'popupguard' -or (!$failedComponent -and $rj.ModsExitCode -gt 0 -and $popupDiagnostic)) {
-                if ($popupDiagnostic) { $failureText = '弹窗拦截组件安装失败。' + $popupDiagnostic }
-                if ($rj.ModsRollbackAttempted -is [bool]) {
-                    if (!$rj.ModsRollbackAttempted) { $modsRecovery = '本次未执行组件回滚。' }
-                    elseif ($rj.ModsRollbackSucceeded -is [bool]) {
-                        $modsRecovery = if ($rj.ModsRollbackSucceeded) { '组件安装器报告回滚成功。' } else { '组件安装器报告回滚未完整完成。' }
-                    }
+            if ($rj.ModsRollbackAttempted -is [bool]) {
+                if (!$rj.ModsRollbackAttempted) { $modsRecovery = '本次未执行组件回滚。' }
+                elseif ($rj.ModsRollbackSucceeded -is [bool]) {
+                    $modsRecovery = if ($rj.ModsRollbackSucceeded) { '组件安装器报告回滚成功。' } else { '组件安装器报告回滚未完整完成。' }
                 }
             }
         }

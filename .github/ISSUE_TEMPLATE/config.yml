@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: 阅读免责声明与使用须知（发帖前必读）
-    url: https://github.com/NaiDao233/Flow-PCManager-1.1/blob/main/DISCLAIMER.md
-    about: 发帖前请先阅读仓库根目录的 DISCLAIMER.md 与 README.md；本仓库不提供一对一答疑。
+    url: https://github.com/honoka-c/Flow-PCManager-1.1-lite/blob/lite/DISCLAIMER.md
+    about: 提交前请先阅读 Lite 分支的免责声明和 README。

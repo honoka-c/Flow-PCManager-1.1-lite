@@ -1,6 +1,6 @@
 # Installer Engine（主安装、断言与卸载回滚引擎）
 
-本目录负责 **流光 · FLOW 1.1** 的全链路安装编排、官方基础包协同、原子组件调度、安装后逐文件断言与异常自动回滚。
+本目录负责 **FLOW 1.1 Lite** 的基础包检查、组件安装、安装后校验与回滚。需要查看精简效果时，可以先用配置副本验证布局。[离线预览和验证范围](../../../README.md#离线对照预览)
 
 ## 一、核心工作流
 
@@ -9,7 +9,7 @@
    - 结束后校验本次时间戳并写入 `install-v2-exit.txt`（UTF-8 BOM `Key=Value` 格式），供安装外壳精准判定成功或失败；若失败同步生成 `install-v2-LAST-FAILURE.txt`。
 2. **`Install-V2.ps1`（主引擎）**
    - **前置探测**：探测 `.NET 8` 运行时、`VB-CABLE`、系统盘剩余空间及 `PCManager` 目录完整性（自动区分 `clean` / `repair` / `skip`）。
-   - **PCOptimization 三层兜底**：等待 288 文件稳定 → 重跑官方安装器 → 内置 `PCOptimization_Setup.exe /S`。
+   - Lite 使用官方设置程序，在组件安装事务中处理插件注册、首页卡片和设置布局。电脑优化组件不参与补装。
    - **组件部署与安装后断言**：调用 `mods-orchestration\Install.ps1` 执行事务式组件部署，随后运行 drop-in 校验、`Assert-UpdateLock` 与 `Assert-ComponentExpectations`（消费 `mods\post-install-expectations.json` 逐文件比对落地 SHA-256），最终产出 `install-v2-result.json` 与 `INSTALL-V2-REPORT.md`。
 3. **`compat/`（安装前置兼容）**
    - `Invoke-PcManagerSetupCompat.ps1` 与 `watch-mbainstallpre.ps1`：纯脚本实现官方安装前置兼容，不含二进制文件。

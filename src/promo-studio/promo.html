@@ -164,18 +164,6 @@
     background: #FFFFFF;
   }
   .fan-card img { display: block; width: 100%; height: auto; }
-  .shield-hud {
-    position: absolute; right: 26px; bottom: 48px; z-index: 12;
-    display: flex; align-items: center; gap: 14px;
-    padding: 15px 24px; border-radius: 18px;
-    background: linear-gradient(145deg, rgba(16, 185, 129, 0.24) 0%, rgba(10, 22, 44, 0.86) 62%, rgba(5, 10, 22, 0.92) 100%);
-    border: 1.5px solid rgba(110, 247, 212, 0.48);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.72), 0 0 32px rgba(34, 211, 238, 0.22), inset 0 1px 0 rgba(255,255,255,0.28);
-    backdrop-filter: blur(22px);
-    opacity: 0;
-  }
-  .shield-hud-t { font-size: 20px; font-weight: 700; color: #ECFEFF; letter-spacing: 0.04em; }
-  .shield-hud-s { font-size: 14.5px; font-weight: 500; color: rgba(186, 242, 232, 0.86); margin-top: 2px; }
 
   /* ===== ACT 4: 4K 120FPS 100Mbps APPLE PRORES / CINEMA LINE BREAKTHROUGH ===== */
   #s4 { display: flex; flex-direction: column; justify-content: space-between; padding: 58px 92px 58px; }
@@ -467,7 +455,7 @@
     <div class="pill" id="s1Pill" style="margin-top:24px;"><span class="dot-live"></span><span>OPEN COMPATIBILITY PROJECT · 2026</span></div>
     <h1 class="s1-title grad-platinum" id="s1Title">流光 · FLOW 1.1</h1>
     <div class="s1-sub" id="s1Sub">1.0 底座 · <span>全面焕新</span></div>
-    <div class="s1-mini" id="s1Mini">26 项底层自研增强 · 设备之间，自在协同</div>
+    <div class="s1-mini" id="s1Mini">底层自研增强 · 设备之间，自在协同</div>
     <div class="footnote">
       独立个人开源学习研究项目 · 适配 HarmonyOS 生态跨设备协同体验 · 与华为技术有限公司无隶属、授权或背书关系
     </div>
@@ -507,17 +495,13 @@
   <!-- ACT 3: 3-WINDOW 3D PARALLAX MAINTENANCE FAN-OUT (14.33 - 19.70s) -->
   <section id="s3" class="scene">
     <div class="left-col" id="s3Left">
-      <div class="pill"><span class="dot-live"></span><span>02 · 原生流光维护中心 &amp; 弹窗拦截 v2</span></div>
+      <div class="pill"><span class="dot-live"></span><span>02 · 原生流光维护中心</span></div>
       <h2 class="sec-h1 grad-platinum">告别黑窗，<br/>静默守护。</h2>
-      <p class="sec-sub">自研图形化桌面控制台，体检、提速、切通道一屏直达；同步升级 PopupGuard v2，广告弹窗静默拦截不误杀。</p>
+      <p class="sec-sub">自研图形化桌面控制台，体检、提速、切通道一屏直达。</p>
       <div class="sec-tags">
         <div class="sec-tag ti-card">
           <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#62ECFF" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
           <span>后台直降 50 MB · 五大管理页与诊断包一屏直达</span>
-        </div>
-        <div class="sec-tag ti-card">
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#5EEAD4" stroke-width="2.2"><path d="M12 2L4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span>PopupGuard v2 弹窗拦截 · 硬盾防误杀 / 静默零打扰</span>
         </div>
       </div>
     </div>
@@ -527,16 +511,6 @@
       <div class="fan-card" id="fanMain">
         <img src="assets/flow_maint_overview.png" alt="Overview" />
         <div class="sheen" id="maintSheen"></div>
-      </div>
-      <div class="shield-hud" id="popupShieldHud">
-        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#67F9D4" stroke-width="2.2">
-          <path d="M12 2L4 5v6c0 5.5 3.4 10.6 8 12 4.6-1.4 8-6.5 8-12V5l-8-3z"/>
-          <path d="M9 12l2 2 4-4"/>
-        </svg>
-        <div>
-          <div class="shield-hud-t">PopupGuard v2 · 静默拦截已就绪</div>
-          <div class="shield-hud-s">硬白名单保护管家与协同 · 无锁低占用 · 联动官方规则</div>
-        </div>
       </div>
     </div>
   </section>
@@ -733,7 +707,7 @@
         <div class="brand-note">面向大量常见瑞昱非原厂网卡做底层打磨，让更多普通机型畅享跨屏。</div>
       </div>
     </div>
-    <div class="bonus-bar ti-card" id="s6Bonus">更有 <span>智慧音频解锁 · 弹窗拦截防打扰 · 锁版防偷更 · 零改官方签名</span> 全程安心守护</div>
+    <div class="bonus-bar ti-card" id="s6Bonus">更有 <span>智慧音频解锁 · 锁版防偷更 · 零改官方签名</span> 全程安心守护</div>
   </section>
 
   <!-- ACT 7: BUILDUP & 1-BEAT SILENCE (42.99 - 46.57s) -->
@@ -1283,10 +1257,6 @@ window.renderAt = function(t) {
     $('fanPerf').style.zIndex = 2;
     $('fanPerf').style.opacity = (pFan * 0.78).toFixed(3);
     $('fanPerf').style.transform = `translate3d(${(-pFan * 96).toFixed(1)}px, ${(pFan * 82).toFixed(1)}px, -140px) rotateY(${(-16 + sway).toFixed(2)}deg) rotateX(2deg) scale(0.80)`;
-
-    const pShield = easeOutExpo(prog(t, t0 + 0.55, t0 + 1.30));
-    $('popupShieldHud').style.opacity = pShield.toFixed(3);
-    $('popupShieldHud').style.transform = `translate3d(0px, ${((1 - pShield) * 28).toFixed(1)}px, 110px) scale(${(0.92 + pShield * 0.08).toFixed(4)})`;
 
     $('maintSheen').style.transform = `translateX(${(-110 + prog(t, t0 + 0.35, 11 * BAR - 0.25) * 220).toFixed(1)}%)`;
   }

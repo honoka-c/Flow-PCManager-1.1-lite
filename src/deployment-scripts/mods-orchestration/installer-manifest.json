@@ -21,7 +21,6 @@
                          "welook-native4k",
                          "hwmdcmod",
                          "anim-safe",
-                         "display-mgmt",
                          "murocapi",
                          "cc-native-patches",
                          "update-lock",
@@ -39,7 +38,7 @@
                          "stabilizer",
                          "remote-keepalive",
                          "nfcqr",
-                         "popupguard",
+                         "lite",
                          "about"
                      ],
     "defaults":  [
@@ -49,7 +48,6 @@
                      "welook-native4k",
                      "hwmdcmod",
                      "anim-safe",
-                     "display-mgmt",
                      "murocapi",
                      "cc-native-patches",
                      "update-lock",
@@ -67,7 +65,8 @@
                      "stabilizer",
                      "remote-keepalive",
                      "nfcqr",
-                     "popupguard"
+                     "lite",
+                     "about"
                  ],
     "components":  [
                        {
@@ -78,7 +77,7 @@
                            "default":  true,
                            "status":  "ready",
                            "notes":  [
-                                         "官方原版文件优先；恢复后 identity/增强组件再做增量修改（config 行/display-mgmt 等）",
+                                         "官方原版文件优先；恢复后 identity/增强组件再做增量修改（config 行等）",
                                          "卸载按备份逆序恢复安装前状态"
                                      ],
                            "steps":  [
@@ -307,13 +306,13 @@
                        },
                        {
                            "id":  "welook-native4k",
-                           "name":  "智慧快录 4K/自定义分辨率（full 模式）",
+                           "name":  "智慧快录 4K/自定义分辨率",
                            "description":  "WeLook 4K Plan A + Recorder 补丁 + cfr helper + 官方风格 HwrecSettings + ffmpeg/upscaler 兜底。默认录制参数安全（1080p/60/5Mbps），用户可在 控制中心→智慧快录→齿轮设置 改 4K/1440p/自定义。",
                            "risk":  "high",
                            "default":  true,
                            "status":  "ready",
                            "notes":  [
-                                         "仅完整安装部署；精简安装跳过（官方稳定 1080p，不装 79MB ffmpeg）",
+                                         "两种安装模式均默认保留，显式指定 -No4K 时使用官方录屏",
                                          "卸载恢复官方 WeLook 9666253F / Recorder 0FD55B7F"
                                      ],
                            "steps":  [
@@ -441,52 +440,6 @@
                                          "bytes":  18432,
                                          "sha256":  "632B3AA1AB1A90CD3FFC30594C95E1E3963B35B61FCF5D31FD84A858D6188C6C"
                                      }
-                       },
-                       {
-                           "id":  "display-mgmt",
-                           "name":  "设置中心“显示管理”Tab（增强，官方未接线）",
-                           "description":  "设置中心保留原显示管理入口，更新和提醒开关保存完成后回读实际状态。",
-                           "risk":  "high",
-                           "default":  true,
-                           "status":  "ready",
-                           "notes":  [
-                                         "手搓增强（改官方 HwSettings.exe 布局），官方一键修复/升级会还原",
-                                         "必须成对（缺一会出现 Tab 显示但点击空页）；卸载恢复官方 HwSettings 12E7A8FD + setting2 B731EC43"
-                                     ],
-                           "steps":  [
-                                         {
-                                             "type":  "copy",
-                                             "src":  "SettingsBridge.dll",
-                                             "dst":  "{PCM}\\HwPcMod\\SettingsBridge.dll"
-                                         },
-                                         {
-                                             "type":  "copy",
-                                             "src":  "HwSettings.exe",
-                                             "dst":  "{PCM}\\HwSettings.exe"
-                                         },
-                                         {
-                                             "type":  "copy",
-                                             "src":  "setting2.xml",
-                                             "dst":  "{PCM}\\res\\layout\\setting2.xml"
-                                         }
-                                     ],
-                           "files":  [
-                                         {
-                                             "path":  "display-mgmt/SettingsBridge.dll",
-                                             "bytes":  11264,
-                                             "sha256":  "F5639AA4CE801144A0B3D271339D5B5D686FDD0EE8E30C4BEB1623DD26679DC3"
-                                         },
-                                         {
-                                             "path":  "display-mgmt/HwSettings.exe",
-                                             "bytes":  1731584,
-                                             "sha256":  "B7F529D133C976FB57365600D6D039A11F30D473ACCFFCE4BB79BA11C3C562BA"
-                                         },
-                                         {
-                                             "path":  "display-mgmt/setting2.xml",
-                                             "bytes":  155677,
-                                             "sha256":  "B7FB1BE370D2D5D73D95AE16B808EE997248498FBAB5044998F1DC84161E0C2D"
-                                         }
-                                     ]
                        },
                        {
                            "id":  "murocapi",
@@ -1473,75 +1426,15 @@
                                      ]
                        },
                        {
-                           "id":  "popupguard",
-                           "name":  "自研原生弹窗拦截",
-                           "description":  "Source-pinned complete-install component; runtime errors are fatal and reversible where owned",
+                           "id":  "lite",
+                           "name":  "Lite 首页、插件及设置中心",
+                           "description":  "按当前布局精简并逐文件备份，卸载时恢复原始配置。",
                            "risk":  "medium",
                            "default":  true,
                            "status":  "ready",
-                           "notes":  [
-                                         "No BIOS or global network reconfiguration",
-                                         "Hardware, account and service availability require real-device acceptance"
-                                     ],
                            "steps":  [
                                          {
-                                             "dstDir":  "%ProgramData%\\HwPcMod\\installer\\popupguard",
-                                             "type":  "copytree"
-                                         },
-                                         {
-                                             "args":  [
-                                                          "-PcManagerDir",
-                                                          "{PCM}"
-                                                      ],
-                                             "script":  "%ProgramData%\\HwPcMod\\installer\\popupguard\\install-popupguard.ps1",
-                                             "undoArgs":  [
-                                                              "-PcManagerDir",
-                                                              "{PCM}"
-                                                          ],
-                                             "undoScript":  "%ProgramData%\\HwPcMod\\installer\\popupguard\\uninstall-popupguard.ps1",
-                                             "type":  "run"
-                                         }
-                                     ],
-                           "files":  [
-                                         {
-                                             "path":  "popupguard/Common.ps1",
-                                             "bytes":  10297,
-                                             "sha256":  "946328DA2F7ADE76C6824C4A8D27FB692C59276879C289CC8A6B77677B31D90F"
-                                         },
-                                         {
-                                             "path":  "popupguard/Component.ps1",
-                                             "bytes":  19722,
-                                             "sha256":  "C2E6C3633975921998F9ED8E1080BC49F8040F29F72662FAC8D79CB73206F79B"
-                                         },
-                                         {
-                                             "path":  "popupguard/install-popupguard.ps1",
-                                             "bytes":  174,
-                                             "sha256":  "928FFD0628DD98CFE6518459C4A4F5408C5E09FEB65AF4690873706A8F1BBA45"
-                                         },
-                                         {
-                                             "path":  "popupguard/PopupGuard.exe",
-                                             "bytes":  45568,
-                                             "sha256":  "C0561ED658EED688DA53280CB6189003C8D4F25D2E956A5B42C990DAAA3D6D0C"
-                                         },
-                                         {
-                                             "path":  "popupguard/PopupGuardRecords.exe",
-                                             "bytes":  14848,
-                                             "sha256":  "3B953DC593DD26E379CB5DFAA7739745BEF1261D5304CE4328407A77ADCBCBEE"
-                                         },
-                                         {
-                                             "path":  "popupguard/Start-PopupGuard.ps1",
-                                             "bytes":  1199,
-                                             "sha256":  "0AEF76E0AE2AD0553E68ED2D1C91BB8776D4F5D56DA4A9DBE8E822EEB780D10E"
-                                         },
-                                         {
-                                             "path":  "popupguard/PopupGuardUserLauncher.exe",
-                                             "bytes":  6144,
-                                             "sha256":  "920A6D4BAC9CC3267E145A66D4EB9B92ACF987A3A09AA2D5FCAEA946E82EBE68"
-                                         },
-                                         {
-                                             "path":  "popupguard/uninstall-popupguard.ps1",
-                                             "bytes":  176,
-                                             "sha256":  "0B7334732AC3D78C0284C7F55B76CDE3A3A66D8B40F95AC33CF1B7EBACD76D11"
+                                             "type":  "lite-xml"
                                          }
                                      ]
                        },

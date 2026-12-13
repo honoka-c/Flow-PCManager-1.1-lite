@@ -26,7 +26,7 @@ flowchart TD
         BLE["src/wireless-ble-mode<br/>BLE Multi-Adv 广播代理与模式切换"]
         GPU["src/tablet-gpu-bypass<br/>平板协同 GPU 内存级兼容与网络守卫 (wtsapi32.dll)"]
         Share["src/starriver-share<br/>星河互联 · 华为分享局域网兼容通道"]
-        Popup["src/popup-guard<br/>轻量化弹窗与干扰治理守卫"]
+        Lite["mods-orchestration/lite<br/>首页、配置和设置精简"]
     end
 
     subgraph Media["开源发布可视化引擎"]
@@ -38,6 +38,7 @@ flowchart TD
     Maint --> WirelessPS
     Maint --> Share
     Deploy --> Mods
+    Mods --> Lite
     Deploy --> Native
 ```
 
@@ -95,13 +96,15 @@ flowchart TD
   - `HwShareX.App` / `HwShareX.Cli`：桌面交互与命令行调试工具。
 - **致谢**：部分协议互操作参考开源项目 `SoulLinkIly/HiShare`（PolyForm Noncommercial License 1.0.0），仅限个人非商业学习研究。
 
-### 2.7 `src/popup-guard` — PopupGuard v2 静默弹窗拦截引擎（C# / .NET Framework 4.8）
-- **定位**：在 1.1 中全面重构为 v2（`2.0.0.0`），兼顾低占用、零误杀与默认静默无打扰，提供 `build.cmd` 一键独立编译。
-- **核心优化**：
-  - **不可绕过硬保护盾（`SafetyShield`）**：代码级保护华为电脑管家、多屏协同全套进程、Windows Shell、主流浏览器与即时通讯工具，并自动识别 `msedgewebview2.exe` 宿主进程，结合 `IsSafePopupGeometry` 窗口几何安全校验与精准广告令牌，避免误伤正常窗口；
-  - **超低占用与无锁热重载**：`OnWinEvent` 入口前置过滤 `idObject != 0 || idChild != 0` 丢弃 99%+ 子控件事件噪声；采用不可变 `RuleSnapshot` + `Volatile.Read/Write` 原子交换，先查缓存进程白名单再读窗口标题；
-  - **只读联动官方手动拦截清单**：增量只读消费电脑管家 `PopWndHand.ini` 与 `pop*.log`，绝不反向写入防锁冲突，同时同步更新原生 `BlockedTimes` 计数；
-  - **默认静默 & 最小权限**：内置 `migrated_v2=1` 自动迁移至 `silent=true` 静默无打扰模式，通过 `PopupGuardUserLauncher` 以登录会话 `LeastPrivilege + InteractiveToken` 运行。
+### 2.7 `src/deployment-scripts/mods-orchestration/lite` — Lite 界面和组件配置
+
+安装器读取本机 XML，按用途移除插件注册和专用卡片，保留设置页绑定的控件标识。配置写入前随其他组件备份，安装失败或卸载时按相反顺序还原。
+
+在 14.0.7.310 上，管家启动时会重新计算菜单可见性。Lite 保留侧栏控件顺序，将停用的菜单移出正常排版，避免重新出现的零高度容器占满侧栏。首页插件遇到空资源组时会停止加载，因此隐藏的 AI 栏位复用常用功能的本地链接，不再包含 AI 启动指令。
+
+中文默认布局将隔空上下挥动、左右挥动和按压三个入口放入独立的菜单行。它们仍指向原生设置页。实际识别手势需要机型和硬件支持，Lite 不修改机型列表、手势开关或麦克风权限。
+
+电脑优化的主插件也负责启动管理、驱动管理和性能调节。Lite 保留该插件，移除垃圾清理和弹窗拦截的功能项及子插件注册。提醒列表仅关闭玩机技巧、PC 克隆引导、定时垃圾扫描和海外推送开关提醒。移动应用引擎和它的补丁不再登记更新。设备连接和分享通知保留。
 
 ### 2.8 `src/deployment-scripts` — 全链路部署、录屏增强与运维编排（PowerShell 5.1）
 - `installer/`：`Install-V2.ps1` / `Uninstall-V2.ps1` / `Uninstall-Maintenance.ps1`，支持全流程事务式备份与异常自动回滚；

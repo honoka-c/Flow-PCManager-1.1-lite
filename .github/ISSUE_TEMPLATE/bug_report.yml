@@ -1,5 +1,5 @@
-name: Bug 反馈（核心异常 / 兼容问题）
-description: 报告可复现的功能异常、闪退或网卡/协同兼容问题（必须填写完整环境与复现信息）
+name: Lite 问题反馈
+description: 报告首页、设置、安装或连接问题
 title: "[Bug] "
 labels: ["bug", "triage"]
 body:
@@ -7,9 +7,8 @@ body:
     attributes:
       value: |
         ### 提交前须知
-        - 仅描述“用不了”“打不开”“报错了”而无环境与复现信息的 Issue **不予处理**。
-        - 建议先使用「流光维护中心」一键生成桌面诊断包，并脱敏后贴出关键日志片段（**请勿泄露个人 SN / MAC / 账号信息**）。
-        - 本项目为个人学习研究开源项目，不提供一对一答疑与强制适配。
+        - 请说明问题发生在离线预览、真机界面试用还是完整安装。
+        - 请贴出脱敏后的关键报错或截图，隐藏序列号、MAC 和账号信息。
 
   - type: input
     id: device_model
@@ -21,13 +20,21 @@ body:
       required: true
 
   - type: input
+    id: lite_version
+    attributes:
+      label: 电脑管家版本与 Lite 提交
+      placeholder: 14.0.7.310 / lite 分支提交号
+    validations:
+      required: true
+
+  - type: input
     id: nic_model
     attributes:
       label: 无线网卡型号与驱动版本（涉及协同 / 分享 / 蓝牙问题必填）
       description: 可在设备管理器中查看，例如：Intel BE200 (23.120.0.3) / MediaTek MT7925 / Qualcomm FastConnect 6900 / Realtek 8852BE
       placeholder: 网卡型号 + 驱动版本
     validations:
-      required: true
+      required: false
 
   - type: input
     id: os_version
@@ -43,13 +50,15 @@ body:
     attributes:
       label: 涉及模块
       options:
+        - Lite 首页 / 设置中心
+        - 离线对照预览
         - 一键安装 / 卸载引导 (installer-shell / deployment-scripts)
         - 维护中心 (maintenance-center)
         - 4K120 高规格录屏增强 (welook-engine)
         - 多屏协同 / 平板协同 / GPU 兼容 (tablet-gpu-bypass)
         - 华为分享双通道 / 星河互联 (starriver-share)
         - 无线网卡 P2P / BLE 兼容层 (wireless-p2p-wificx / wireless-ble-mode)
-        - 弹窗守卫 / 其他模块 (popup-guard)
+        - 其他模块
     validations:
       required: true
 
@@ -57,7 +66,7 @@ body:
     id: repro_steps
     attributes:
       label: 复现步骤
-      description: 请按 1 / 2 / 3 写明稳定复现的操作路径
+      description: 写明操作路径、预期和实际效果。协同断线请补充手机系统、由哪端发起、连接后多久掉线。
       placeholder: |
         1. ...
         2. ...

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>流光 · Lite 界面对照</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px/1.5 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#191919;--blue:#0a59f7}
+body{margin:0;background:#edf1f6;min-height:100vh;display:grid;align-content:center;justify-items:center;padding:24px}
+header,footer{width:min(1024px,100%);display:flex;align-items:center;gap:16px}
+header{margin-bottom:20px;flex-wrap:wrap}
+h1{font-size:18px;font-weight:650;letter-spacing:.2px;margin:0 auto 0 0;display:flex;align-items:center;gap:11px}
+h1 span{color:#516376;font-weight:400;font-size:13px;border-left:1px solid #b9c4cf;padding-left:12px}
+nav{display:flex;padding:3px;background:#dfe5ee;gap:2px;border-radius:10px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav button{height:33px;padding:0 16px;border-radius:8px;color:#435264}
+nav button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #364a691a;color:#094ece;font-weight:bold}
+nav button:hover{color:var(--blue)}
+#frame{position:relative}
+#stage{position:absolute;inset:0;width:1024px;height:640px;transform-origin:top left}
+.window{display:flex;width:1024px;height:640px;background:#fbfbfb;box-shadow:0 12px 32px #26384d21,0 0 0 1px #55627140;position:relative;overflow:hidden}
+.bar{width:200px;background:#efefef;padding:48px 16px 20px;flex-shrink:0}
+.brand{color:#555;font-size:12px;display:flex;align-items:center;gap:7px}
+.brand img{width:24px;height:24px;border-radius:4px}
+.account{margin:24px 0 5px;display:flex;gap:8px;align-items:center}
+.avatar{width:32px;height:32px;border-radius:50%;background:radial-gradient(circle at 50% 37%,#fff 0 5.5px,transparent 6px),radial-gradient(ellipse 12px 9px at 50% 95%,#fff 96%,transparent 100%),#b2c1d4}
+.pill{color:var(--blue);background:#0a59f71a;padding:1px 9px;border-radius:15px;font-size:11px}
+.cloud{display:flex;justify-content:space-between;font-size:12px;color:#999;margin:6px 0 18px;border-top:4px solid #d8d8d8;padding-top:5px}
+.cloud b{color:var(--blue)}
+.menu{display:flex;align-items:center;height:36px;gap:8px;padding:0 8px;color:#333}
+.menu img{width:24px;height:24px;object-fit:contain}
+.chosen{color:var(--blue);background:#0a59f71a;font-weight:bold;border-radius:8px}
+.sep{border-top:1px solid #d8d8d8;margin:8px 0}
+.red::after{content:'';display:inline-block;background:#ee4129;width:6px;height:6px;border-radius:50%;vertical-align:middle;margin-left:4px}
+.content{width:824px;padding:52px 48px 18px}
+.tools{position:absolute;right:14px;top:5px;display:flex;gap:29px;color:#333;font-size:20px;align-items:center}
+.gear{font-size:13px;color:#505763;display:flex;align-items:center;gap:5px;border-radius:5px;padding:4px 7px}
+.gear:hover{background:#e2e8f4;color:var(--blue)}
+.dots{width:12px;height:12px;background:radial-gradient(circle, currentColor 1.3px, transparent 1.6px) 0 0/6px 6px}
+h2{margin:0 0 27px;font-size:32px;line-height:48px;color:#000;font-weight:700}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.poster{height:186px;border-radius:8px;position:relative;overflow:hidden}
+.poster img{position:absolute;width:104.5%;height:108%;top:-4%;left:-2.25%;object-fit:cover}
+.poster strong,.poster small{position:absolute;left:16px;top:16px;font-size:20px;color:#453e38}
+.poster small{top:46px;font-size:12px;max-width:133px;white-space:pre-line;text-align:left}
+.poster .pages{position:absolute;bottom:14px;left:16px;display:flex;gap:5px}
+.pages i{width:5px;height:5px;border-radius:4px;background:#0003}
+.pages .current{background:#343738;width:14px}
+#poster:hover::after,#poster:focus-visible::after{content:"下一张  ›";position:absolute;right:12px;top:12px;font-size:12px;padding:3px 9px;background:#ffffffdc;border-radius:12px}
+h3{font-size:18px;margin:24px 0 10px;line-height:26px}
+.ai{display:flex;justify-content:space-between}
+.entry{width:170px;height:64px;position:relative;padding:14px 12px;font-size:14px}
+.entry img{position:absolute;inset:0;width:100%;z-index:0}
+.entry small,.entry span{position:relative;display:block}
+.entry small{font-size:10px;color:#606060;margin-top:2px}
+.search{display:flex;align-items:center;padding-left:12px;color:#343434;margin-top:12px;border-radius:8px;background:#edf1fa;box-shadow:inset 0 0 0 1px #d2e0ff;overflow:hidden;height:36px;font-size:13px}
+.search span{margin-left:auto;color:white;background:#0a59f7;padding:10px 16px}
+.recommend{display:flex;align-items:center;gap:8px;margin:26px 0 10px}
+.recommend h3{margin:0 auto 0 0}
+.recommend button{font-size:24px;line-height:24px;width:30px;color:#344156;border-radius:6px}
+.recommend:has(#prev:disabled):has(#next:disabled) button{display:none}
+.recommend button:hover{background:#e5ebf5}
+.recommend button:disabled{opacity:.25;cursor:default}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px}
+.feature{display:flex;align-items:center;gap:8px;height:68px;padding:0 16px;border-radius:10px;border:1px solid #ddd;background:white;color:#545454}
+.feature img{width:32px;height:32px;object-fit:contain}
+.mask{position:absolute;inset:0;background:#19233632;display:grid;place-items:center}
+.dialog{display:flex;width:800px;height:480px;background:#f1f3f5;overflow:hidden;box-shadow:0 9px 36px #14233938;border-radius:16px;position:relative}
+.dialog aside{width:160px;background:#fff;flex-shrink:0}
+.caption{height:66px;color:#999;font-size:12px;padding:9px 24px}
+.option{width:136px;height:36px;margin:7px 12px;border-radius:8px}
+.option:hover{background:#e7edfa}
+.dialog main{width:640px;margin-top:32px;overflow:auto;padding:0 24px 24px;scrollbar-width:thin}
+.close{position:absolute;right:9px;top:1px;font-size:21px;color:#888;width:30px;height:30px;border-radius:7px}
+.close:hover{background:#e0e3ea;color:#333}
+.settings-card{background:white;border-radius:16px;overflow:hidden;margin-bottom:16px;padding:0 16px}
+.row{display:flex;align-items:center;min-height:52px;justify-content:space-between;gap:12px;padding:16px 0}
+.row+.row{border-top:1px solid #e7e7e7}
+.row small,.detail small{display:block;color:#929292;font-size:12px;margin-top:4px;max-width:476px;line-height:16px}
+.row .warning,.action.warning{color:#ed5b16}
+.detail{padding:16px 0}
+.device{height:84px}
+.field{display:flex;justify-content:space-between;align-items:center;margin-top:4px;min-height:28px}
+.path,.pick{border:1px solid #d0d0d0;border-radius:10px;padding:4px 12px;width:448px}
+.pick{width:282px;height:34px;margin-top:8px;border-color:#eee;color:#a2a4a9;border-radius:7px}
+.pick::after{content:'▾';float:right}
+.row .state{color:#888}
+.row .action{white-space:nowrap}
+.dialog main{scrollbar-color:#aaa transparent}
+.toggle{width:36px;height:20px;background:#e5e5e5;border-radius:10px;position:relative;flex-shrink:0}
+.toggle::after{content:'';width:16px;height:16px;background:white;border-radius:50%;position:absolute;left:2px;top:2px;box-shadow:0 1px 2px #0002}
+.toggle.on{background:var(--blue)}
+.toggle.on::after{left:18px}
+.action{color:var(--blue)}
+.section{margin:0 0 8px 16px;color:#8e9297;font-weight:bold;font-size:12px}
+footer{font-size:12px;color:#5b6a7d;margin-top:18px;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:6px}
+footer b{font-weight:500;color:#3b526e}
+#stats{white-space:nowrap}
+@media(max-width:760px){body{padding:12px;align-content:start}header{gap:10px}h1{flex-basis:100%}nav button{padding:0 10px;font-size:13px}footer{line-height:1.65}}
+</style>
+<header>
+  <h1>流光 · 界面对照<span>离线布局预览</span></h1>
+  <nav aria-label="版本"><button id="before">精简前</button><button id="after">Lite 版</button></nav>
+  <nav aria-label="页面"><button id="home">首页</button><button id="settings">设置中心</button></nav>
+</header>
+<div id="frame"><div id="stage"></div></div>
+<footer>
+  <div><b>离线预览</b>　根据 XML、中文资源和截图排版。设备名、保存路径和开关为示例，硬件选项以实机为准。<br>可切换版本和设置栏目，点击右侧横幅查看其他卡片。预览不会调用管家或更改设置。</div>
+  <span id="stats" aria-live="polite"></span>
+</footer>
+<script>
+const data=/*PREVIEW_DATA*/null;
+const $=id=>document.getElementById(id);
+let lite=true, dialog=false, section='通用',page=0,slide=0;
+const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const img=key=>'<img alt="" src="'+data.Images[key]+'">';
+const navIcons=new Map(Object.entries({'首页':'home','AI 空间':'ai','我的设备':'devices','华为分享':'share',
+  '移动应用引擎':'engine','安装应用市场':'store','快捷服务':'service','玩机技巧':'tips','电脑优化':'optimization'}));
+function sidebar(m){
+  const items=m.Nav.map(label=>{
+    const icon=navIcons.get(label);
+    return (['engine','optimization'].includes(icon)?'<div class="sep"></div>':'')+
+      '<div class="menu '+(icon==='home'?'chosen':'')+'">'+img(icon)+'<span class="'+(['ai','store','optimization'].includes(icon)?'red':'')+'">'+escape(label)+'</span></div>'
+  }).join('');
+  return '<aside class="bar"><div class="brand">'+img('logo')+'华为电脑管家</div>'+
+    '<div class="account"><div class="avatar"></div><div class="pill">个人中心 〉</div></div><b>本地预览</b>'+
+    '<div class="cloud"><b>前往云空间</b><span>— / —</span></div>'+items+'</aside>';
+}
+function aiCards(){
+  const entries=[['绘画大师','AI 赋能轻松搞定作图'],['写作助手','输入话题为你生成文章'],['Python大脑','提供知识和代码示例'],['中英互译小助手','中英文互译']];
+  return '<h3>AI 空间</h3><div class="ai">'+entries.map(([name,hint],i)=>'<div class="entry">'+img('ai'+(i+1))+'<span>'+name+'</span><small>'+hint+'</small></div>').join('')+
+    '</div><div class="search">开启 AI 对话，输入您想了解的内容，或输入主题为您生成文章…<span>立即开启</span></div>';
+}
+function homepage(m){
+  const poster=m.Hero[slide], step=m.Ai?3:6;
+  const dots=m.Hero.map((_,i)=>'<i class="'+(slide===i?'current':'')+'"></i>').join('');
+  const cards=m.Cards.slice(step*page,step*page+step);
+  const features=cards.map(c=>'<div class="feature">'+img(c.Image)+'<span>'+escape(c.Title)+'</span></div>').join('');
+  return '<main class="content"><div class="tools"><button class="gear" id="menu"><span class="dots"></span>设置</button><span>−</span><span>×</span></div>'+
+    '<h2>连接新世界 智慧新体验</h2><div class="hero"><div class="poster">'+img('harmony')+'</div><button class="poster" id="poster" aria-label="切换横幅">'+
+    img(poster.Image)+'<strong>'+escape(poster.Title)+'</strong><small>'+escape(poster.Subtitle).replace(' ','<br>')+'</small><span class="pages">'+dots+'</span></button></div>'+
+    (m.Ai?aiCards():'')+'<div class="recommend"><h3>推荐功能</h3><button aria-label="上一页" id="prev" '+(!page?'disabled':'')+
+    '>‹</button><button aria-label="下一页" id="next" '+((page+1)*step>=m.Cards.length?'disabled':'')+'>›</button></div>'+
+    '<div class="cards">'+features+'</div></main>';
+}
+// Read text and switch defaults from the offline resources. Never query user preferences.
+function settingsContent(label,m){
+  const text=id=>{
+    if (!Object.hasOwn(data.Labels,id)) throw Error('Missing layout label '+id);
+    return escape(data.Labels[id].replace(/<[^>]*>/g,''));
+  };
+  const block=(...rows)=>rows.some(Boolean)?'<div class="settings-card">'+rows.join('')+'</div>':'';
+  const heading=id=>'<div class="section">'+text(id)+'</div>';
+  const note=(id,kind='')=>'<small class="'+kind+'">'+text(id)+'</small>';
+  const action=(id,extra='')=>'<span class="action '+extra+'">'+text(id)+'</span>';
+  const row=(id,description='',control='')=>'<div class="row"><div>'+text(id)+description+'</div>'+control+'</div>';
+  const toggle=(key,id,description='',checked=m.Controls[key])=>Object.hasOwn(m.Controls,key)
+    ?row(id,description,'<span class="toggle'+(checked?' on':'')+'"></span>'):'';
+  const picker=value=>'<div class="pick">'+value+'</div>';
+  const gesture=id=>row(id,'','<span class="state">'+text('UG_CLOSE')+'　〉</span>');
+  switch(label){
+    case '通用':{
+      const experience=text('SETTING_UX_PLAN_DESCRIBE').replace(text('SETTING_UX_PLAN_TITLE'),action('SETTING_UX_PLAN_TITLE'));
+      const service=block(toggle('btn_set_push_accept_message','SET_PUSH_ACCEPT_MESSAGE','',false),
+        toggle('opt_set_bigdata_ux_plan','SETTING_UX_PLAN_TITLE','<small>'+experience+'</small>',false),
+        toggle('btn_set_recommend','SETTING_PERSONAL_TITLE',note('SETTING_PERSONAL_TIPS'),false));
+      return block(toggle('btn_set_start','SETTING_START',note('SET_CHECK_START')))+
+        block('<div class="detail device">'+text('MODIFY_DEVICE_NAME')+'<div class="field"><span>DESKTOP-DEMO</span>'+action('SET_REVISE')+'</div></div>')+
+        block('<div class="detail">'+text('SETTING_MEMSET')+note('SETTING_STORAGE_PATH')+
+          '<div class="field"><span class="path">D:\\Huawei Share</span>'+action('SET_REVISE')+'</div></div>')+
+        (service?heading('SETTING_SERVICE_AND_EXPERIENCE')+service:'');
+    }
+    case '智慧互联':
+      return block(toggle('multi_device_switch','MSG_MULTI_DEVICE_SYNC',note('MSG_MULTI_DEVICE_SYNC_DESCRIPTION')))+
+        block(toggle('file_system_mgr_switch','MSG_HMDFS_LOCAL_SWITCH_TITLE',note('MSG_HMDFS_LOCAL_SWITCH_VALUE')))+
+        block(toggle('ai_search_switch','SETTINGS_AI_SEARCH_LABLE',note('SETTINGS_AI_SEARCH_DESCRIPTION')+note('SETTINGS_AI_SEARCH_FRIENDLY_REMINDER','warning')))+
+        block(toggle('seting_switch','HF_WINDOW_CLOSE_SETTING_TITLE',note('SETTING_CONTENT_OPTION_COMMON_PC')+note('SETTING_CONTENT_OPTION_COMMON_COMMON_PC')))+
+        heading('SETTING_TRANSFER_STATION')+block(
+          toggle('seting_transfer_dragging_enable','SETTING_TRANSFER_DRAGGING_TITLE',note('SETTING_TRANSFER_DRAGGING_CONTENT')),
+          toggle('seting_transfer_shake_enable','SETTING_TRANSFER_SHAKE_TITLE',note('SETTING_TRANSFER_SHAKE_CONTENT')))+
+        heading('SETTING_TRANS_BOLT')+block(toggle('seting_send_file_animation','SETTING_SEND_FILE_ANIMATION'),
+          toggle('seting_window_screenshot_to_phone','SETTING_SEND_CURRENT_WINDOW_SCREENSHOT',note('SETTING_SEND_CURRENT_WINDOW_SCREENSHOT_DESCRIPTION')))+
+        heading('SETTINGS_LIST_DEVICE')+heading('ACCESSORIES_FIRWARE_UPDATE');
+    case '辅助功能':
+      return block(row('SETTING_FINGER',note('SYSCONF_FINGER_SET1')+note('SYSCONF_FINGER_SET2')+note('SYSCONF_FINGER_SET3'),
+        action('SYSCONF_FINGERPRINTER_SETTING')))+
+        (m.GestureMenu?heading('UG_TITLE')+
+          block(gesture('UG_UPDOWN'),gesture('UG_LEFTRIGHT'),gesture('UG_PUSH')):'')+
+        heading('SETTING_QUICK_SCREEN_RECORD')+
+        block(toggle('opt_set_quick_mic_sound','SETTING_MIC_SOUNDS_SWITCH',note('SETTING_MIC_SOUNDS_FREE_TOUCH_DES')),
+          toggle('opt_quick_system_sound','SETTING_SYSTEM_SOUNDS_SWITCH',note('SETTING_SYSTEM_SOUNDS_FREE_TOUCH_DES')))+
+        heading('SYSCONF_KEYBOARD_SETTING_TITLE')+
+        block(row('SYSCONF_SHORTCUT_KEY','<small>'+text('SYSCONF_DFSSEARCH_SHORTCUT_KEY_SET')+' Ctrl + Alt + Q</small>',action('SET_REVISE')),
+          row('SYSCONF_FN_MODE_HOTKEY_FIRST',note('SYSCONF_FN_MODE_HOTKEY_DESCRIPTION')),
+          row('SYSCONF_FN_MODE_FUNCTION_FIRST',note('SYSCONF_FN_MODE_FUNCTION_DESCRIPTION')));
+    case '电脑优化':
+      return heading('SETTING_POPUP_BLOCKING_GENERAL_TITLE')+
+        block(toggle('popUpBlockingOpen','SETTING_POPUP_BLOCKING_TITLE',note('SETTING_POPUP_BLOCKING_CONTENT')),
+          toggle('powerfulModeOpen','SETTING_POWERFUL_MODE_TITLE',note('SETTING_POWERFUL_MODE_CONTENT')),
+          toggle('focusModeOpen','SETTING_FOCUS_MODE_TITLE',note('SETTING_FOCUS_MODE_CONTENT')))+
+        heading('SETTING_COMPUTER_CLEANUP_TITLE')+
+        block(toggle('garbageCleanUpOpen','SETTING_GARBAGE_CLEANUP_TITLE',note('SETTING_GARBAGE_CLEANUP_CONTENT')),
+          row('SETTING_GARBAGE_CLEANUP_TIPS_STANDARD',note('SETTING_GARBAGE_CAPACITY')+picker('800 MB')+
+          '<br>'+note('SETTING_GARBAGE_CLEANUP_FREQUENCY')+picker('7 天')))+
+        block(toggle('btnAutoReapirOpen','SETTING_SYS_SERVICE_AUTO_REPAIR',note('SETTING_SYS_SERVICE_AUTO_REPAIR_DESC')));
+    case '电池管理':
+      return block(toggle('btnSafeManageBtn','SETTING_SAFE_MANAGE_TITLE',note('SETTING_SAFE_MANAGE_DESC')+note('SETTING_SAFE_MANAGE_DESC_SMALL','warning')),
+        row('CUSTOM_CHARGE_CAPACITY_TITLE',note('CUSTOM_CHARGE_CAPACITY_EXPLAIN').replace('{0}','70%').replace('{1}','90%')+
+        note('CUSTOM_CHARGE_CAPACITY_DETAIL')+picker('100%')));
+    case '显示管理':return '';
+    case '系统和更新':
+      return block(toggle('optAutoPowerOn','SYSCONF_AUTO_OPEN',note('SYSCONF_AUTO_OPEN_DESCRIPTION'),false))+
+        heading('SETTING_FORCEUPGRADE_TITLE')+block(toggle('opt_set_self_update','PCMANAGER_UPGRADE_TITLE',note('UPGRADE_DESCRIBE1')),
+          toggle('opt_set_update','DRIVER_UPGRADE_TITLE',note('UPGRADE_DESCRIBE1')),
+          toggle('opt_set_sqgdata_update','MANUAL_UPGRADE_TITLE',note('UPGRADE_DESCRIBE2')),
+          toggle('opt_set_app_update','APP_UPGRADE_TITLE',note('UPGRADE_DESCRIBE1')))+
+        block(row('SYSCONF_ONEKEY',note('SYSCONF_ONEKEYTEXT'),action('SYSCONF_ONEKEY_BTN','warning')));
+    default:throw Error('Unknown settings page '+label);
+  }
+}
+function settingsPanel(m){
+  const active=m.Settings.includes(section)?section:'通用';
+  const list=m.Settings.map((name,i)=>'<button data-index="'+i+'" aria-pressed="'+(active===name)+'" class="option '+(active===name?'chosen':'')+'">'+escape(name)+'</button>').join('');
+  return '<div class="mask"><div class="dialog" aria-label="设置中心"><button id="close" class="close" aria-label="关闭设置">×</button><aside><div class="caption">设置中心</div>'+
+    list+'</aside><main>'+settingsContent(active,m)+'</main></div></div>';
+}
+function render(){
+  const m=lite?data.After:data.Before;
+  for(const [name,value] of Object.entries({before:!lite,after:lite,home:!dialog,settings:dialog}))$(name).setAttribute('aria-pressed',value);
+  $('stage').innerHTML='<div class="window"><div style="display:contents" '+(dialog?'inert':'')+'>'+sidebar(m)+homepage(m)+'</div>'+(dialog?settingsPanel(m):'')+'</div>';
+  $('stats').textContent='导航 '+m.Nav.length+' 项　·　推荐 '+m.Cards.length+' 项　·　设置 '+m.Settings.length+' 页';
+  $('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};
+  $('poster').onclick=()=>{slide=(slide+1)%m.Hero.length;render()};
+  $('menu').onclick=$('settings').onclick;
+  if(dialog){$('close').onclick=$('home').onclick;
+    document.querySelectorAll('.option').forEach(b=>b.onclick=()=>{section=m.Settings[b.dataset.index];render()});
+  }
+}
+$('before').onclick=()=>{lite=false;page=slide=0;render()};
+$('after').onclick=()=>{lite=true;page=slide=0;render()};
+$('home').onclick=()=>{dialog=false;render()};
+$('settings').onclick=()=>{dialog=true;render()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&dialog)$('home').click()});
+function fit(){
+  const scale=Math.min(1, (innerWidth-(innerWidth<=760?24:48))/1024,Math.max(.8,(innerHeight-148)/640));
+  $('frame').style.width=1024*scale+'px';$('frame').style.height=640*scale+'px';
+  document.querySelectorAll('header,footer').forEach(el=>el.style.width=1024*scale+'px');
+  $('stage').style.transform='scale('+scale+')';
+}
+addEventListener('resize',fit);fit();render();
+</script>
+</html>

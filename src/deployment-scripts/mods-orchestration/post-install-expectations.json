@@ -51,18 +51,18 @@
                         "note":  "official encrypted data fix"
                     },
                     {
-                        "component":  "display-mgmt",
+                        "component":  "native-baseline",
                         "required":  true,
                         "path":  "{PCM}\\HwSettings.exe",
-                        "sha256":  "B7F529D133C976FB57365600D6D039A11F30D473ACCFFCE4BB79BA11C3C562BA",
-                        "note":  "legacy settings host with driver preference adapter"
+                        "sha256":  "12E7A8FD36366C2A802365810656CD7AA8BF601B9720DD8E55B9F6F5189C95AD",
+                        "note":  "official settings host"
                     },
                     {
-                        "component":  "display-mgmt",
+                        "component":  "lite",
                         "required":  true,
                         "path":  "{PCM}\\res\\layout\\setting2.xml",
-                        "sha256":  "B7FB1BE370D2D5D73D95AE16B808EE997248498FBAB5044998F1DC84161E0C2D",
-                        "note":  "display-mgmt paired layout"
+                        "sha256":  "B731EC433519D5CE646051EA28191B8EECDA2B500340F92AE2502D7B1C3642BC",
+                        "note":  "official input SHA; Lite output SHA is computed from the packaged layout"
                     },
                     {
                         "component":  "update-lock",
@@ -227,13 +227,6 @@
                         "path":  "HKLM:\\SOFTWARE\\WOW6432Node\\WUCS",
                         "name":  "installService",
                         "value":  "TRUE"
-                    },
-                    {
-                        "component":  "display-mgmt",
-                        "required":  true,
-                        "path":  "{PCM}\\HwPcMod\\SettingsBridge.dll",
-                        "sha256":  "F5639AA4CE801144A0B3D271339D5B5D686FDD0EE8E30C4BEB1623DD26679DC3",
-                        "note":  "1.1 update preference adapter"
                     },
                     {
                         "component":  "about",

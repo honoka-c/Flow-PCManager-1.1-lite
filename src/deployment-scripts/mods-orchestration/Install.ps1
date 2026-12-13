@@ -13,7 +13,7 @@
 .PARAMETER KillUpdateLevel
     可选组件 kill-update 的级别：None（默认）/ L1 / L2；选择后自动包含该组件。
 .PARAMETER Include
-    额外包含的组件 id（如 display-mgmt,color-modes,murocapi）。
+    额外包含的组件 id（如 color-modes,murocapi）。
 .PARAMETER Exclude
     排除默认组件 id。
 #>
@@ -51,7 +51,7 @@ $script:TestMode = [bool]$TestMode
 $script:TestRoot = [System.IO.Path]::GetFullPath($TestRoot).TrimEnd('\')
 if ($script:TestMode -and [string]::IsNullOrWhiteSpace($PcmDir)) { Write-Host 'ERROR: -TestMode 必须同时指定 -PcmDir（测试副本目录）'; exit 5 }
 if ([string]::IsNullOrWhiteSpace($Manifest)) { $Manifest = Join-Path $PackageDir 'installer-manifest.json' }
-$ts = Get-Date -Format 'yyyyMMdd-HHmmss'
+$ts = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 
 function Test-Admin { try { $id = [Security.Principal.WindowsIdentity]::GetCurrent(); return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { return $false } }
 function Ensure-Dir { param([string]$Path) if (-not (Test-Path -LiteralPath $Path)) { $null = New-Item -ItemType Directory -Path $Path -Force }; return $Path }
@@ -197,6 +197,8 @@ try {
     # ---------------- 组件选择 ----------------
     $selected = [System.Collections.Generic.List[string]]::new()
     foreach ($cid in @($man.installOrder)) {
+        # 旧版清单可能仍包含这两项。
+        if ($cid -in @('popupguard','display-mgmt')) { continue }
         $c = @($man.components | Where-Object { $_.id -eq $cid })[0]
         if ($null -eq $c) { continue }
         if ([string]$c.status -eq 'pending') { continue }
@@ -228,6 +230,18 @@ try {
             $seq++
             $item = [ordered]@{ Seq = $seq; Component = $cid; Type = [string]$s.type; Status = 'planned'; Detail = '' }
             switch ([string]$s.type) {
+                'lite-xml' {
+                    $item.Detail = '应用 Lite 版插件、首页及设置中心配置'
+                    foreach ($file in 'Lite.ps1','LiteHome.ps1','LiteSettings.ps1') {
+                        $modulePath = Join-Path $PSScriptRoot "lite\$file"
+                        if (!(Test-Path -LiteralPath $modulePath -PathType Leaf)) {
+                            Add-Fail ('缺少 Lite 模块: ' + $modulePath)
+                        }
+                    }
+                    if ($script:TestMode -and !$pcm.StartsWith($script:TestRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                        throw 'Lite TestMode requires a PC Manager fixture under TestRoot'
+                    }
+                }
                 'copy' {
                     $src = Join-Path (Join-Path $PackageDir $cid) ([string]$s.src)
                     $dst = Expand-Dst ([string]$s.dst)
@@ -291,56 +305,6 @@ try {
     Ensure-Dir $backupDir | Out-Null
     $actions = [System.Collections.Generic.List[object]]::new()
     $idx = 0
-function Test-PopupGuardPayload {
-    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Destination)
-    $name = [IO.Path]::GetFileName($Source)
-    if ($name -ine [IO.Path]::GetFileName($Destination)) { return $false }
-    $inputHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Source -ErrorAction Stop).Hash
-    $installedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $Destination -ErrorAction Stop).Hash
-    if (!$inputHash -or !$installedHash) { throw '[PopupGuard] Cannot read the component payload.' }
-    if ($inputHash -eq $installedHash) { return $true }
-    # Allow clean overwrite-upgrade from known previous HwPcMod 1.1 releases (beta1..beta6-r2).
-    $knownLegacyByName = @{
-        'popupguard.exe'             = @('32B4237845F38CEF3FCCFD85285E03F5E982A6CCC256B1E889D0C9B6F71DCB55')
-        'popupguardrecords.exe'      = @('BCC20C5D07A553910783757220F2F23F0AEAF34F0D1AC1C2677E3A29950E0D64')
-        'popupguarduserlauncher.exe' = @('5998AB12A68DA38D7F3774C46536E85F8227D1A5BB25C3B9AFEBF590389D8872')
-        'start-popupguard.ps1'       = @(
-            '255D932614935281093144EF5B85FD9C4F13C2D165C10B74D57CD32D353A7C81',
-            '8CC027AE7859995F7E9A3A2A0D25E9020F94297EACF064B35B307D8F31F7E9C0'
-        )
-    }
-    $key = $name.ToLowerInvariant()
-    if ($knownLegacyByName.ContainsKey($key) -and ($installedHash -in $knownLegacyByName[$key])) {
-        return $true
-    }
-    return $false
-}
-
-function Assert-PopupGuardExistingPayload {
-    param([Parameter(Mandatory)][string]$SourceDirectory, [Parameter(Mandatory)][string]$DeployDirectory)
-    foreach ($name in 'PopupGuard.exe', 'PopupGuardRecords.exe', 'Start-PopupGuard.ps1', 'PopupGuardUserLauncher.exe') {
-        $source = Join-Path $SourceDirectory $name
-        $destination = Join-Path $DeployDirectory $name
-        if (!(Test-Path -LiteralPath $source -PathType Leaf -ErrorAction Stop)) {
-            throw ('[PopupGuard] 安装包缺少弹窗拦截文件 ' + $name)
-        }
-        if (!(Test-Path -LiteralPath $destination -ErrorAction Stop)) { continue }
-        if (!(Test-Path -LiteralPath $destination -PathType Leaf -ErrorAction Stop) -or
-            !(Test-PopupGuardPayload -Source $source -Destination $destination)) {
-            throw ('[PopupGuard] 已安装的弹窗拦截文件与本版不兼容：' + $destination + '。已保留现有文件。')
-        }
-    }
-}
-
-    if ($selected -contains 'popupguard') {
-        try {
-            Assert-PopupGuardExistingPayload -SourceDirectory (Join-Path $PackageDir 'popupguard') -DeployDirectory (Expand-Dst '%ProgramData%\HwPcMod\components\popupguard')
-        } catch {
-            $result.FailedComponent = 'popupguard'
-            Log $_.Exception.Message 'ERROR'
-            throw
-        }
-    }
     function Backup-Target {
         param([string]$Path)
         $script:idx++
@@ -371,6 +335,48 @@ function Assert-PopupGuardExistingPayload {
         try {
             Log ('[{0}/{1}] {2}: {3}' -f $p.Seq, $plan.Count, $p.Component, $p.Detail) 'STEP'
             switch ($p.Type) {
+                'lite-xml' {
+                    . (Join-Path $PSScriptRoot 'lite\Lite.ps1')
+                    # Parse every target before writing the first change. The files reflect
+                    # the installed baseline, including any actions earlier in this transaction.
+                    $changes = @(Get-LiteChanges -Root $pcm)
+                    foreach ($change in $changes) {
+                        $rec = Backup-Target -Path $change.Path
+                        if ($rec.Sha256 -ne $change.OriginalHash) {
+                            throw ('配置在备份前已改变: ' + $change.RelativePath)
+                        }
+                        $tempPath = Join-Path (Split-Path -Parent $change.Path) ([IO.Path]::GetRandomFileName())
+                        $stream = [IO.File]::Open($tempPath, 'CreateNew', 'Write', 'None')
+                        try {
+                            try {
+                                $stream.Write($change.Bytes, 0, $change.Bytes.Length)
+                                $stream.Flush($true)
+                            } finally {
+                                $stream.Dispose()
+                            }
+                            if ((Get-Sha256 $change.Path) -ne $change.OriginalHash) {
+                                throw ('配置在写入前已改变: ' + $change.RelativePath)
+                            }
+                            [IO.File]::Replace($tempPath, $change.Path, [Management.Automation.Language.NullString]::Value)
+                            $actions.Add([pscustomobject]@{
+                                Type = 'config'
+                                Component = $p.Component
+                                Destination = $change.Path
+                                Backup = $rec.Backup
+                                Sha256 = $rec.Sha256
+                                Existed = $true
+                                InstalledSha256 = $change.OutputHash
+                            })
+                            if ((Get-Sha256 $change.Path) -ne $change.OutputHash) {
+                                throw ('Lite 配置写入校验失败: ' + $change.RelativePath)
+                            }
+                            Log ('Lite: ' + $change.RelativePath)
+                        } finally {
+                            if ([IO.File]::Exists($tempPath)) { [IO.File]::Delete($tempPath) }
+                        }
+                    }
+                    $p.Status = 'done'
+                }
                 'copy' {
                     if ($p.SkipIfExists -and (Test-Path -LiteralPath $p.Destination)) { Log ('  跳过（已存在）: ' + $p.Destination) 'WARN'; $p.Status = 'skipped'; continue }
                     if ($p.OnlyIfDirExists -and -not (Test-Path -LiteralPath $p.OnlyIfDirExists)) { Log ('  跳过（目录不存在）: ' + $p.OnlyIfDirExists) 'WARN'; $p.Status = 'skipped'; continue }
@@ -459,15 +465,18 @@ function Assert-PopupGuardExistingPayload {
 
     $installedManifest = Join-Path $stateDir 'installed-manifest.json'
     Copy-Item -LiteralPath $Manifest -Destination $installedManifest -Force
+    # Keep immediate rollback independent of the older originals used on uninstall.
+    $uninstallActions = @($actions)
+    if ($selected -contains 'lite') {
+        $uninstallActions = @(Get-LiteUninstallActions $pcm $BackupRoot $backupDir $uninstallActions)
+    }
     $state = [ordered]@{
         Kind = 'mod-installer-state'; Timestamp = (Get-Date).ToString('o'); PackageDir = $PackageDir
         PcManagerDir = $pcm; PcManagerVersion = $pcmVer; SelectedComponents = @($selected)
         KillUpdateLevel = $KillUpdateLevel; BackupRoot = $BackupRoot; BackupDir = $backupDir
-        Actions = @($actions); LogFile = $logPath; InstalledManifest = $installedManifest
+        Actions = $uninstallActions; LogFile = $logPath; InstalledManifest = $installedManifest
     }
     Write-Utf8NoBom -Path (Join-Path $stateDir 'state.json') -Text ($state | ConvertTo-Json -Depth 8)
-    $latestPointer = Join-Path $BackupRoot 'last-install.txt'
-    Write-Utf8NoBom -Path $latestPointer -Text ($stateDir + "`r`n")
 
     if ($Restart -and -not $script:TestMode) {
         Log '按 -Restart 重启 HwMdcUI/HwMdcCenter（不重启 PCManager）...'
@@ -506,6 +515,8 @@ function Assert-PopupGuardExistingPayload {
     $md.Add('## 卸载')
     $md.Add('- 运行包内 `Uninstall.ps1`（或 Inno 卸载项）；会读取本状态目录逆序恢复。')
     Write-Utf8Bom -Path (Join-Path $stateDir 'INSTALL-REPORT.md') -Text (($md -join "`r`n") + "`r`n")
+    $latestPointer = Join-Path $BackupRoot 'last-install.txt'
+    Write-Utf8NoBom -Path $latestPointer -Text ($stateDir + "`r`n")
     Log ('安装完成；报告: ' + (Join-Path $stateDir 'INSTALL-REPORT.md'))
 }
 catch {

@@ -11,15 +11,13 @@
         安装后由 Assert-UpdateLock 断言；卸载时 mods 逆序 undo 自动 restore（可逆）；
       - 新增 mods\post-install-expectations.json 通用组件断言扩展点（v3.1.1 的 identity-v3/gapfix/recording 只需构建期追加条目）；
       - 新增分阶段耗时 PhaseTimings（install-v2-result.json / 安装报告可见）；
-      - 安装速度优化：去掉 mods 前重复的服务/模块清理、PCOptimization 稳定检测改 1.5s 轮询、HwMdcUI/HwSoundDSP
+      - 安装速度优化：去掉 mods 前重复的服务/模块清理、HwMdcUI/HwSoundDSP
         重启改事件轮询（替代固定 sleep）。
 
     v3.1.1 扩展点（组件位，构建期填充）：identity-v3 / gapfix / welook-hdr60 / welook-gear-fix。
 
     FINAL-49（审计 task-4 修复）：
       - 干净安装确定性：官方安装成功判定改为“注册表 + PCManager.exe 文件版本 + 关键文件”；
-        PCOptimization 组件三层兜底（等待稳定 → 重跑官方安装器 → payload 内置官方组件安装器
-        extras\pcoptimization\PCOptimization_Setup.exe 静默修复）；仍不完整则硬失败，不再带病应用 mods。
       - 自定义目录：/D= 参数保持“不加引号且位于最后”；新增目录合法性/空间校验；安装后校验
         自定义目录是否被官方安装器接受，未生效时明确失败并提示改回默认目录。
       - 退出码感知：由 Run-Install-V2.ps1 包装器写 install-v2-exit.txt，setup [Code] 据此判定成败
@@ -31,13 +29,13 @@
 .PARAMETER KillUpdateLevel
     None（默认，软关闭更新）或 Force（历史兼容，已不建议）。
 .PARAMETER InstallMode
-    full = 完整安装（默认，含 HUAWEI SOUND 音频增强）；lite = 精简安装（等价 -NoSound）。
+    旧版安装器兼容参数。两种模式都应用 Lite 配置，保留默认录屏增强。
 .PARAMETER NoUpdateLock
     跳过 update-lock 组件（更新/修复锁死）。默认启用；仅调试用，正式安装不要跳过。
 .PARAMETER No4K
-    已弃用（4K 录制工具包自 FINAL-49 起不随包发布）；仅为旧调用方兼容保留，等价 -InstallMode lite 的提示。
+    跳过 4K 录制工具包和依赖它的录制引擎，保留官方录屏。
 .PARAMETER AllowIncompletePcOptimization
-    调试/高级用：PCOptimization 兜底全部失败后仍允许继续（默认 False = 硬失败，防装出缺少电脑优化组件的半套系统）。
+    旧版兼容参数。Lite 无需电脑优化组件。
 #>
 [CmdletBinding()]
 param(
@@ -259,16 +257,10 @@ function Get-IntValue {
     try { return [int]$Value } catch { return $Default }
 }
 
-# ===== FINAL-49：安装模式归一化（full=含 HUAWEI SOUND；lite=跳过 sound，等价 -NoSound） =====
-if ($No4K -and -not $PSBoundParameters.ContainsKey('InstallMode')) { $InstallMode = 'lite' }
-if ($InstallMode -eq 'lite') { $NoSound = $true }
 # 1.1 Beta：默认不安装 VB-CABLE，不启用 HUAWEI SOUND 音频组件
 $NoSound = $true
 $script:InstallMode = $InstallMode
 $script:CustomDirRequested = (-not [string]::IsNullOrWhiteSpace($PcManagerDir))
-$script:PcOptAttempts = 0
-$script:PcOptFallbackUsed = $false
-$script:PcOptFallbackExit = $null
 $script:OfficialInstallAttempts = 0
 $script:OfficialInstallerExitCodes = @()
 $script:LastWatcherPatched = 0
@@ -373,7 +365,7 @@ function Test-PcManagerInstallCompleteness {
     $r = [ordered]@{
         Installed = $false; Complete = $false; Version = ''; Dir = ''; ExeVersion = ''
         RegistryFound = $false; HasExe = $false; HasCommonCfg = $false; HasHwMdcUI = $false
-        HasOptCenter = $false; OptFiles = 0; Problems = @(); VersionMapping = 'none'
+        Problems = @(); VersionMapping = 'none'
     }
     $info = $null
     try { $info = Get-InstalledPcManagerInfo } catch { }
@@ -395,9 +387,6 @@ function Test-PcManagerInstallCompleteness {
         }
         $r.HasCommonCfg = Test-Path -LiteralPath (Join-Path $dir 'config\commoncfg.xml')
         $r.HasHwMdcUI = Test-Path -LiteralPath (Join-Path $dir 'HwMdcUI.exe')
-        $optDir = Join-Path $dir 'components\PCOptimization'
-        $r.HasOptCenter = Test-Path -LiteralPath (Join-Path $optDir 'PcOptimizationCenter.exe')
-        $r.OptFiles = @(Get-ChildItem -LiteralPath $optDir -Recurse -File -ErrorAction SilentlyContinue).Count
     }
     $exeOk = ([string]$r.ExeVersion -match '^14\.0\.7\.310')
     $regOk = ([string]$r.Version -match '^14\.0\.7\.310')
@@ -488,34 +477,6 @@ function Wait-PcManagerInstallReady {
     return $last
 }
 
-# ===== FINAL-49：PCOptimization 兜底（官方内嵌组件安装器，静默 /S） =====
-function Invoke-PcOptimizationFallback {
-    $exe = Join-Path (Join-Path (Join-Path $PackageDir 'extras') 'pcoptimization') 'PCOptimization_Setup.exe'
-    if (-not (Test-Path -LiteralPath $exe)) {
-        Add-Warn 'PCOptimization 兜底安装器缺失（extras\pcoptimization\PCOptimization_Setup.exe），无法执行兜底修复'
-        return $null
-    }
-    $script:PcOptFallbackUsed = $true
-    Log ('PCOptimization 兜底：运行官方内嵌组件安装器 /S -> ' + $exe) 'STEP'
-    try {
-        $p = Start-Process -FilePath $exe -ArgumentList '/S' -PassThru -ErrorAction Stop
-        if (-not $p.WaitForExit(180000)) {
-            try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
-            Add-Warn 'PCOptimization 兜底安装器超时（>3 分钟）'
-            $script:PcOptFallbackExit = -1
-            return -1
-        }
-        $script:PcOptFallbackExit = [int]$p.ExitCode
-        Log ('PCOptimization 兜底安装器退出码: ' + $p.ExitCode)
-        Start-Sleep -Seconds 3
-        return [int]$p.ExitCode
-    } catch {
-        Add-Warn ('PCOptimization 兜底安装器失败: ' + $_.Exception.Message)
-        $script:PcOptFallbackExit = -2
-        return $null
-    }
-}
-
 # ===== FINAL-49/50：drop-in 组件 spec 读取 + 设计断言覆盖 + 安装后逐文件校验 =====
 function Get-DropInSpecs {
     param([string[]]$SelectedIds = @())
@@ -573,6 +534,7 @@ function Test-DropInInstalled {
                     }
                 }
             } catch { }
+            if ($script:LiteHashes.ContainsKey($expect)) { $expect = $script:LiteHashes[$expect] }
             if ($h -ne $expect) { $ci.Problems += ('hash 不匹配: {0}（期望 {1}，实际 {2}）' -f $destExpanded, $expect, $h) }
             else { $ci.Verified++; $verified++ }
         }
@@ -1458,7 +1420,7 @@ public class HwPcModCloudMoveFileEx { [DllImport("kernel32.dll", CharSet=CharSet
 }
 
 
-# ===== FINAL-37/49/50：智慧快录断言（FINAL-50：full=welook-native4k；lite=官方稳定版） =====
+# 智慧快录按实际选中的录屏组件校验。
 function Install-WeLookBundle {
     $pcDir = Get-PcManagerExeDir
     if (-not $pcDir) { Add-Fail '未找到 PCManager 目录，无法校验智慧快录'; return }
@@ -1474,7 +1436,7 @@ function Install-WeLookBundle {
     $result['WelookMode'] = $welookMode
     $result['WeLookSha256'] = $weHash
     $result['RecorderSha256'] = $recHash
-    Log ('install_mode=' + $InstallMode + '; welook_mode=' + $welookMode + '; welook=' + $weHash + '; recorder=' + $recHash + '; 4k_toolkit=' + $(if ($welookMode -eq 'native4k') { 'installed' } else { 'skipped(lite)' }))
+    Log ('install_mode=' + $InstallMode + '; welook_mode=' + $welookMode + '; welook=' + $weHash + '; recorder=' + $recHash + '; 4k_toolkit=' + $(if ($welookMode -eq 'native4k') { 'installed' } else { 'skipped' }))
 }
 
 function Get-ExpectOverrideSha {
@@ -1523,6 +1485,10 @@ function Assert-IdentityV2Base {
             $h = Get-Sha256 $c.Path
             $result[$c.Field] = $h
             $alt = @($c.AltExpect | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+            if ($script:LiteHashes.ContainsKey($expect)) { $expect = $script:LiteHashes[$expect] }
+            $alt = @(foreach ($hash in $alt) {
+                if ($script:LiteHashes.ContainsKey($hash)) { $script:LiteHashes[$hash] } else { $hash }
+            })
             $expectHit = ($h -eq $expect) -or ($alt -contains $h)
             if (-not $expectHit) { Add-Fail ($c.Name + ' hash 不匹配: ' + $h + '（期望 ' + $expect + $(if ($alt.Count) { ' 或 ' + ($alt -join '/') } else { '' }) + '）'); $ok = $false }
         } else { Add-Fail ('缺少 identity-v2 底座文件: ' + $c.Path); $ok = $false }
@@ -1546,12 +1512,12 @@ function Assert-DesignComponents {
     $pcDir = Get-PcManagerExeDir
     if (-not $pcDir) { Add-Fail '未找到 PCManager 目录，无法断言设计组件'; return }
     # v3：期望 hash 允许被 drop-in 组件（welook-native4k 等）的 designOverrides 覆盖；
-    #     display-mgmt = 手搓增强（HwSettings 1.1 设置组件 + setting2 display visible=true 必须成对）。
+    # Lite 使用官方设置程序和由原版布局生成的精简配置。
     $checks = @(
         @{ Name='version.dll(identity-v2)'; Rel='version.dll'; Path=(Join-Path $pcDir 'version.dll'); Expect='CECE17960C1CFAC39927A0886964144D40AFD7B890FEF46030BF716FAB0D6CCC'; Field='DesignCoreSha' },
         @{ Name='HwMdcMod.dll(v3 native-first)'; Rel='HwMdcMod.dll'; Path=(Join-Path $pcDir 'HwMdcMod.dll'); Expect='C5638F27102C700F87E57AD4CC1776CE9D09251E3EA1E2D5001CEEF474BE1318'; Field='DesignHwMdcModSha' },
-        @{ Name='HwSettings.exe(display-mgmt)'; Rel='HwSettings.exe'; Path=(Join-Path $pcDir 'HwSettings.exe'); Expect='B7F529D133C976FB57365600D6D039A11F30D473ACCFFCE4BB79BA11C3C562BA'; Field='DesignHwSettingsSha' },
-        @{ Name='setting2.xml(display-mgmt)'; Rel='res\layout\setting2.xml'; Path=(Join-Path $pcDir 'res\layout\setting2.xml'); Expect='B7FB1BE370D2D5D73D95AE16B808EE997248498FBAB5044998F1DC84161E0C2D'; Field='DesignSetting2Sha' },
+        @{ Name='HwSettings.exe(官方)'; Rel='HwSettings.exe'; Path=(Join-Path $pcDir 'HwSettings.exe'); Expect='12E7A8FD36366C2A802365810656CD7AA8BF601B9720DD8E55B9F6F5189C95AD'; Field='DesignHwSettingsSha' },
+        @{ Name='setting2.xml(Lite)'; Rel='res\layout\setting2.xml'; Path=(Join-Path $pcDir 'res\layout\setting2.xml'); Expect='B731EC433519D5CE646051EA28191B8EECDA2B500340F92AE2502D7B1C3642BC'; Field='DesignSetting2Sha' },
         @{ Name='OperationHomePageUI.xml(官方)'; Rel='res\layout\OperationHomePage\OperationHomePageUI.xml'; Path=(Join-Path $pcDir 'res\layout\OperationHomePage\OperationHomePageUI.xml'); Expect='C93B360CDF170C8A4C0BBCA4F23CBB9AC14B5AA98B3F275DF9E9C036CF1F5E43'; Field='DesignOperationHomePageUISha' },
         @{ Name='WeLook.exe'; Rel='WeLook.exe'; Path=(Join-Path $pcDir 'WeLook.exe'); Expect='9666253FBA6CC71FF2B30A4095C7A819D7F88825C3D0A21E2E314A3D3EF1F25A'; Field='DesignWeLookSha' },
         @{ Name='Recorder.dll'; Rel='Recorder.dll'; Path=(Join-Path $pcDir 'Recorder.dll'); Expect='0FD55B7F38AFD96D5ECF1F9314FAD94FEF549D3F63FB1DC634E61F4B4CE33BC8'; Field='DesignRecorderSha' },
@@ -1570,22 +1536,10 @@ function Assert-DesignComponents {
         if (Test-Path -LiteralPath $c.Path) {
             $h = Get-Sha256 $c.Path
             $result[$c.Field] = $h
+            if ($script:LiteHashes.ContainsKey($expect)) { $expect = $script:LiteHashes[$expect] }
             if ($h -ne $expect) { Add-Fail ($c.Name + ' 设计版 hash 不匹配: ' + $h + '（期望 ' + $expect + '）'); $ok = $false }
         } else { Add-Fail ('缺少设计组件: ' + $c.Path); $ok = $false }
     }
-    # display-mgmt 成对断言（增强组件；缺一会出现“Tab 显示但点击空页/无反应”）
-    try {
-        $stPath = Join-Path $pcDir 'res\layout\setting2.xml'
-        $dispVisible = $false
-        if (Test-Path -LiteralPath $stPath) {
-            $st = [IO.File]::ReadAllText($stPath, [Text.Encoding]::UTF8)
-            $dispVisible = ($st -match 'seting_display_option_layout[^>]*visible="true"')
-        }
-        $hwIsPrototype = ([string]$result.DesignHwSettingsSha -eq 'B7F529D133C976FB57365600D6D039A11F30D473ACCFFCE4BB79BA11C3C562BA')
-        $result['DisplayMgmtPaired'] = ([bool]($dispVisible -and $hwIsPrototype))
-        if ($dispVisible -ne $hwIsPrototype) { Add-Fail ('display-mgmt 不成对：setting2 display visible=true 与 HwSettings 1.1 设置组件 必须成对（visible={0}, hw_prototype={1}）' -f $dispVisible, $hwIsPrototype); $ok = $false }
-        else { Log ('display-mgmt 配对断言 PASS: display_visible={0}, hw_prototype={1}' -f $dispVisible, $hwIsPrototype) }
-    } catch { Add-Fail ('display-mgmt 配对断言异常: ' + $_.Exception.Message) }
     # Intel WiFi Murocapi 断言条件化（mods 仅 onlyIfDirExists；非 Intel 网卡机不应失败）
     $intelDir = 'C:\Program Files\Intel\WiFi\bin'
     $intelFile = Join-Path $intelDir 'MurocApi.dll'
@@ -1612,7 +1566,7 @@ function Assert-DesignComponents {
     }
     $result['DesignCoreOk'] = $ok
     $result['CCExpected'] = '352x674'
-    Log ('design_core={0}; version={1}; hwmdcmod={2}; hwsettings={3}; setting2={4}; operationhomepage={5}; murocapi_intel={6}; recorder={7}; welook={8}; identity_config_module={9}; display_paired={10}; cc_expected=352x674' -f $ok, $result.DesignCoreSha, $result.DesignHwMdcModSha, $result.DesignHwSettingsSha, $result.DesignSetting2Sha, $result.DesignOperationHomePageUISha, $(if ($result.DesignMurocapiIntelSha) { $result.DesignMurocapiIntelSha } else { 'skipped' }), $result.DesignRecorderSha, $result.DesignWeLookSha, $result.DesignIdentityConfigModule, $(if ($null -ne $result.DisplayMgmtPaired) { $result.DisplayMgmtPaired } else { 'n/a' }))
+    Log ('design_core={0}; version={1}; hwmdcmod={2}; hwsettings={3}; setting2={4}; operationhomepage={5}; murocapi_intel={6}; recorder={7}; welook={8}; identity_config_module={9}; cc_expected=352x674' -f $ok, $result.DesignCoreSha, $result.DesignHwMdcModSha, $result.DesignHwSettingsSha, $result.DesignSetting2Sha, $result.DesignOperationHomePageUISha, $(if ($result.DesignMurocapiIntelSha) { $result.DesignMurocapiIntelSha } else { 'skipped' }), $result.DesignRecorderSha, $result.DesignWeLookSha, $result.DesignIdentityConfigModule)
 }
 
 
@@ -1647,6 +1601,10 @@ function Assert-ComponentExpectations {
         $pcDir = Get-PcManagerExeDir
         $obj = Get-Content -LiteralPath $expPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $items = @($obj.entries)
+        if ($No4K) {
+            # The native WeLook.exe and Recorder.dll are still checked by Install-WeLookBundle.
+            $items = @($items | Where-Object { $_.component -notin @('welook-native4k','welook-engine') })
+        }
         $okCount = 0; $failItems = @(); $results = @()
         foreach ($e in $items) {
             $path = [string]$e.path
@@ -1679,6 +1637,8 @@ function Assert-ComponentExpectations {
                 $h = Get-Sha256 $path
                 $item.Actual = $h
                 $expect = ([string]$e.sha256).ToUpperInvariant()
+                if ($script:LiteHashes.ContainsKey($expect)) { $expect = $script:LiteHashes[$expect] }
+                $item.Expect = $expect
                 $item.Ok = [string]::IsNullOrWhiteSpace($expect) -or ($h -eq $expect)
                 if ($item.Ok) { $okCount++ } elseif ($required) { $failItems += ('{0}: hash 不符 {1} != {2}' -f [string]$e.component, $h, $expect) }
                 else { Add-Warn ('组件断言（可选，非阻断）: {0}: hash 不符 {1} != {2}' -f [string]$e.component, $h, $expect) }
@@ -2007,63 +1967,8 @@ function Restart-HwMdcUIForFirstRun {
 }
 
 
-# ===== FINAL-16/49：官方组件完整性断言（PCOptimization；防 watchdog 杀安装引擎导致缺组件） =====
-# FINAL-49：改为“等待文件数稳定”（官方嵌套组件安装器可能在主安装器返回后继续写文件），
-#           并返回结构化结果供三层兜底逻辑判定；缺 netconf.dat 时从 payload extras 补回。
-function Assert-PcOptimizationComponents {
-    param([int]$DeadlineSeconds = 60)
-    $script:PcOptAttempts = [int]$script:PcOptAttempts + 1
-    $r = [ordered]@{ Ok = $false; Center = $false; Netconf = $false; Files = 0; NetconfRestored = $false; Dir = ''; Attempt = [int]$script:PcOptAttempts }
-    $pcDir = Get-PcManagerExeDir
-    if (-not $pcDir) { Add-Warn '未找到 PCManager 目录，无法校验 PCOptimization 组件'; return [pscustomobject]$r }
-    $optDir = Join-Path $pcDir 'components\PCOptimization'
-    $center = Join-Path $optDir 'PcOptimizationCenter.exe'
-    $netconf = Join-Path $optDir 'vendor\360SafeOptSDK\deepscan\netconf.dat'
-    $r.Dir = $optDir
-    # FINAL-35：287 常见于缺 netconf.dat；先补回再等待，避免无谓地等满整个超时。
-    $netconfRestored = $false
-    if (-not (Test-Path -LiteralPath $netconf)) {
-        $cand = Join-Path (Join-Path $PackageDir 'extras') 'netconf.dat'
-        if (Test-Path -LiteralPath $cand) {
-            try { Ensure-Dir (Split-Path $netconf -Parent) | Out-Null; Copy-Item -LiteralPath $cand -Destination $netconf -Force; $netconfRestored = $true; Log ('已从 payload extras 补回 netconf.dat: ' + $netconf) }
-            catch { Add-Warn ('补回 netconf.dat 失败: ' + $_.Exception.Message) }
-        } else { Add-Warn ('缺 netconf.dat 且 payload extras 不存在: ' + $cand) }
-    }
-    $deadline = (Get-Date).AddSeconds([math]::Max(10, $DeadlineSeconds))
-    $lastCount = -1
-    $stable = 0
-    $lastProgressAt = (Get-Date).AddSeconds(-10)
-    while ((Get-Date) -lt $deadline) {
-        $cnt = @(Get-ChildItem -LiteralPath $optDir -Recurse -File -ErrorAction SilentlyContinue).Count
-        if ($cnt -eq $lastCount) { $stable++ } else { $stable = 0; $lastCount = $cnt }
-        $hasCenterNow = Test-Path -LiteralPath $center
-        if ($hasCenterNow -and $cnt -ge 288 -and $stable -ge 1) { break }
-        if ($stable -ge 2 -and -not $hasCenterNow) { break }
-        if (((Get-Date) - $lastProgressAt).TotalSeconds -ge 4) {
-            Set-InstallProgress 'pcoptimization' 50 ('正在完成电脑优化组件（{0}/288 个文件）…' -f $cnt)
-            $lastProgressAt = Get-Date
-        }
-        Start-Sleep -Milliseconds 1500
-    }
-    $files = @(Get-ChildItem -LiteralPath $optDir -Recurse -File -ErrorAction SilentlyContinue)
-    $hasCenter = Test-Path -LiteralPath $center
-    $hasNetconf = Test-Path -LiteralPath $netconf
-    $r.Center = $hasCenter; $r.Netconf = $hasNetconf; $r.Files = $files.Count; $r.NetconfRestored = $netconfRestored
-    $result['PcOptimizationFiles'] = $files.Count
-    $result['PcOptimizationCenter'] = $hasCenter
-    $result['PcOptimizationNetconf'] = $hasNetconf
-    $result['PcOptimizationNetconfRestored'] = $netconfRestored
-    Log ('PCOptimization 组件（第 {0} 次检查）: center={1} netconf={2} files={3} path={4}' -f [int]$r.Attempt, $hasCenter, $hasNetconf, $files.Count, $optDir)
-    if ($hasCenter -and $files.Count -ge 288) {
-        Log ('PC优化组件完整性 PASS：{0} 文件 + PcOptimizationCenter.exe' -f $files.Count)
-        $r.Ok = $true
-        return [pscustomobject]$r
-    }
-    Add-Warn ('PCOptimization 组件不完整: center={0} netconf={1} files={2}（目标 288）' -f $hasCenter, $hasNetconf, $files.Count)
-    return [pscustomobject]$r
-}
 function Stop-PostInstallUiResidue {
-    # 官方安装器返回后再杀；安装期间绝不 kill（避免中断 PCOptimization/组件安装）
+    # 官方安装器返回后再杀；安装期间绝不 kill（避免中断组件安装）
     foreach ($n in @('PCManager','PCManagerTray','OobeMain','MessageCenterUI')) {
         foreach ($p in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) { try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { } }
     }
@@ -2348,10 +2253,9 @@ if ((-not $DryRun) -and (-not (Test-Admin))) {
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-PackageDir', ('"' + $PackageDir + '"'), '-Preset', $Preset, '-KillUpdateLevel', $KillUpdateLevel, '-InstallMode', $InstallMode)
     if ($PcManagerDir) { $argList += @('-PcManagerDir', ('"' + $PcManagerDir + '"')) }
     if ($ExcludeNoBios) { $argList += '-ExcludeNoBios' }
-    if ($NoPopUpBlocking) { $argList += '-NoPopUpBlocking' }
+    if ($No4K) { $argList += '-No4K' }
     if ($NoSound) { $argList += '-NoSound' }
     if ($Restart) { $argList += '-Restart' }
-    if ($AllowIncompletePcOptimization) { $argList += '-AllowIncompletePcOptimization' }
     if ($BackupRoot) { $argList += @('-BackupRoot', ('"' + $BackupRoot + '"')) }
     if ($Yes) { $argList += '-Yes' }
     Write-Host 'Installer v2 需要管理员权限，正在静默提权...' -ForegroundColor Cyan
@@ -2400,8 +2304,6 @@ $result = [ordered]@{
     CustomDirRequested = [bool]$script:CustomDirRequested; CustomDirHonored = $null; CustomDirCheck = $null
     CleanInstallVerified = $false; OfficialInstallerExitCodes = @(); OfficialInstallAttempts = 0
     ModsExitCode = $null; Restart = [bool]$Restart; Success = $false; Failures = @(); Warnings = @(); StateDir = $stateDir
-    PcOptimizationAttempts = 0; PcOptimizationFallbackUsed = $false; PcOptimizationFallbackExit = $null
-    PcOptimizationFiles = 0; PcOptimizationCenter = $false; PcOptimizationNetconf = $false; PcOptimizationOk = $false
     DotNet8Present = $null; VbCablePresent = $null; SoundSkipReason = $null
     UiHomeComplete = 'source-missing'; UiHomeCompleteFiles = 0; UiHomeCompleteOk = $null
     SelectedComponents = @(); ExcludedComponents = @(); DesignOverrides = @{}; DropInComponents = @(); DropInOk = $null
@@ -2410,7 +2312,6 @@ $result = [ordered]@{
     DataFixMachineTypeSha = $null; DataFixFeatureSwitchSha = $null
     BaselineProductAdaptSha = $null; BaselineProductFeatureSha = $null; BaselineOperationHomePageSha = $null
     BaselineMainpageSha = $null; BaselineFreeTouchIniSha = $null; BaselineSoftshelfSha = $null
-    DisplayMgmtPaired = $null
     InstallerBuild = '1.0.0'
     RebootRequired = $false
     UpdateLockOk = $null; UpdateLockDetail = $null
@@ -2450,7 +2351,7 @@ try {
     try { $pre.DotNet8Versions = @(Test-DotNet8Runtime); $pre.DotNet8 = (@($pre.DotNet8Versions).Count -gt 0) } catch { }
     try { $pre.VbCable = [bool](Test-VbCableDevice) } catch { }
     try { $pre.SystemDriveFreeGB = Get-FreeSpaceGB (Join-Path $env:SystemDrive '\') } catch { }
-    if ($InstallMode -ne 'full' -or $NoUpdateLock -or $NoPopUpBlocking -or $ExcludeNoBios) { Add-Fail 'This candidate supports complete installation only; required enhancements cannot be excluded' }
+    if ($NoUpdateLock -or $ExcludeNoBios) { Add-Fail 'Required enhancements cannot be excluded' }
     $script:DotNet8Present = [bool]$pre.DotNet8
     $script:VbCablePresent = [bool]$pre.VbCable
     $result.DotNet8Present = [bool]$pre.DotNet8
@@ -2483,29 +2384,30 @@ try {
         HasExe = [bool]$beforeCheck.HasExe
         HasCommonCfg = [bool]$beforeCheck.HasCommonCfg
         HasHwMdcUI = [bool]$beforeCheck.HasHwMdcUI
-        HasOptCenter = [bool]$beforeCheck.HasOptCenter
-        OptFiles = [int]$beforeCheck.OptFiles
         Installed = [bool]$beforeCheck.Installed
         Complete = [bool]$beforeCheck.Complete
         Problems = @($beforeCheck.Problems)
     }
-    Log ('precheck_snapshot: registry_found={0}; registry={1}; exe={2}; mapping={3}; dir={4}; dir_exists={5}; dir_files={6}; opt_center={7}; opt_files={8}; installed={9}; complete={10}' -f [bool]$beforeCheck.RegistryFound, $beforeCheck.Version, $beforeCheck.ExeVersion, $beforeCheck.VersionMapping, $beforeCheck.Dir, [bool]$result.PrecheckSnapshot.DirExists, $precheckDirFileCount, [bool]$beforeCheck.HasOptCenter, [int]$beforeCheck.OptFiles, [bool]$beforeCheck.Installed, [bool]$beforeCheck.Complete)
+    Log ('precheck_snapshot: registry_found={0}; registry={1}; exe={2}; mapping={3}; dir={4}; dir_exists={5}; dir_files={6}; installed={7}; complete={8}' -f [bool]$beforeCheck.RegistryFound, $beforeCheck.Version, $beforeCheck.ExeVersion, $beforeCheck.VersionMapping, $beforeCheck.Dir, [bool]$result.PrecheckSnapshot.DirExists, $precheckDirFileCount, [bool]$beforeCheck.Installed, [bool]$beforeCheck.Complete)
     if ($officialFile) { Log ('内嵌官方安装包: {0}（{1}MB，sha256={2}）' -f $officialFile, [math]::Round((Get-Item $officialFile).Length / 1MB, 1), (Get-Sha256 $officialFile)) }
 
-    # 选择 mod 组件参数（FINAL-12：默认组件已足够，不再自动 Include display-mgmt/color-modes）
+    # 选择 mod 组件参数（FINAL-12：默认组件已足够，不再自动 Include color-modes）
     $includeList = @()
-    # FINAL-50：lite 模式排除 welook-native4k（保持官方稳定 1080p，不装 79MB ffmpeg）；full 默认全部
     $excludeComponents = @('welook-v5')
-    if (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\HwPcMod Full 2.0')) {
-        $excludeComponents += 'popupguard'
-        Log '检测到 2.0 完整版，mods 阶段跳过 1.1 popupguard（保留 2.0 专属增强版）'
-    }
-    if ($InstallMode -eq 'lite') { $excludeComponents += 'welook-native4k' }
+    if ($No4K) { $excludeComponents += @('welook-native4k','welook-engine') }
     if ($NoUpdateLock) { $excludeComponents += 'update-lock' }
     $modsManifestObj = $null
     try { $modsManifestObj = Get-Content -LiteralPath $modsManifest -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
     $selectedComponentIds = @()
     if ($modsManifestObj) { $selectedComponentIds = @(@($modsManifestObj.defaults) | Where-Object { [string]$_ -and ($excludeComponents -notcontains [string]$_) }) }
+    $liteComponent = @($modsManifestObj.components | Where-Object { $_.id -eq 'lite' })
+    if ($selectedComponentIds -notcontains 'lite' -or $modsManifestObj.installOrder -notcontains 'lite' -or
+        $liteComponent.Count -ne 1 -or !$liteComponent[0].default -or $liteComponent[0].status -ne 'ready' -or
+        @($liteComponent[0].steps.type) -notcontains 'lite-xml') {
+        throw '安装包缺少 Lite 配置，请使用本分支的组件清单和模块。'
+    }
+    . (Join-Path $modsDir 'lite\Lite.ps1')
+    $script:LiteHashes = Get-LiteBaselineHashes (Join-Path $modsDir 'native-baseline')
     $dropInSpecs = Get-DropInSpecs -SelectedIds $selectedComponentIds
     $script:DesignOverrides = @{}
     if ($dropInSpecs.DesignOverrides) { foreach ($k in @($dropInSpecs.DesignOverrides.Keys)) { $script:DesignOverrides[[string]$k] = [string]$dropInSpecs.DesignOverrides[$k] } }
@@ -2548,19 +2450,6 @@ try {
         $needInstallPc = $true
         $installKind = 'clean'
     }
-    if (-not $needInstallPc) {
-        $optDirBefore = if ($beforeCheck.Dir) { Join-Path $beforeCheck.Dir 'components\PCOptimization' } else { '' }
-        $netconfBefore = if ($optDirBefore) { Join-Path $optDirBefore 'vendor\360SafeOptSDK\deepscan\netconf.dat' } else { '' }
-        $netconfCand = Join-Path (Join-Path $PackageDir 'extras') 'netconf.dat'
-        $netconfRestorable = [bool]($netconfBefore -and -not (Test-Path -LiteralPath $netconfBefore) -and (Test-Path -LiteralPath $netconfCand))
-        # 287+netconf 可补回 = 288，不必为这一个文件重跑整包官方安装器。
-        $optAcceptable = [bool]($beforeCheck.HasOptCenter -and ($beforeCheck.OptFiles -ge 288 -or ($netconfRestorable -and $beforeCheck.OptFiles -ge 287)))
-        if (-not $optAcceptable) {
-            $needInstallPc = $true
-            $installKind = 'repair'
-            Log ('PCOptimization 组件不完整（center={0} files={1}，目标 288，netconf 可补回={2}）：改为重跑官方安装包修复' -f $beforeCheck.HasOptCenter, $beforeCheck.OptFiles, $netconfRestorable) 'WARN'
-        }
-    }
     $result.InstallKind = $installKind
     $result.PcManagerInstalledByUs = $needInstallPc
     Log ('PCManager 安装/更新: {0}（InstallKind={1}）' -f $(if ($needInstallPc) { '需要（静默运行官方安装包）' } else { '跳过（已安装且完整：14.0.7.310）' }), $installKind)
@@ -2570,17 +2459,16 @@ try {
     if ($DryRun) {
         Log '[DryRun] 计划（FINAL-49）：'
         Log ('  1) ' + $(if ($needInstallPc) { ('静默运行内嵌官方安装包（参数 ' + $(if ($v2manifest -and $v2manifest.bundledPcManager -and $v2manifest.bundledPcManager.installArgs) { (@($v2manifest.bundledPcManager.installArgs) -join ' ') } else { '/S' }) + $(if ($script:PcManagerDirOverride) { ' /D=' + $script:PcManagerDirOverride } else { '' }) + '），校验 PCManager.exe 14.0.7.310 + 注册表 + 关键文件') } else { '跳过 PCManager 安装（已安装且完整：14.0.7.310）' }))
-        Log ('  2) PCOptimization 三层兜底：等待 288 稳定 → 重跑官方安装器 → extras\pcoptimization\PCOptimization_Setup.exe /S（内置:{0}）→ 仍不完整则中止' -f $(if (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $PackageDir 'extras') 'pcoptimization') 'PCOptimization_Setup.exe')) { '是' } else { '否' }))
+        Log '  2) Lite 使用已验证的管家基础文件，跳过独立电脑优化组件的补装。'
         Log ('  3) 调用 mods\Install.ps1 -PackageDir <mods> -PcmDir <{0}> -Exclude {1} -Include {2} -KillUpdateLevel {3}' -f $(if ($script:PcManagerDirOverride) { $script:PcManagerDirOverride } else { '自动检测' }), ($excludeComponents -join ','), $(if ($includeList.Count) { ($includeList -join ',') } else { '(none，安全默认)' }), $KillUpdateLevel)
         Log ('  4) drop-in 组件（选中 {0}）：{1} → 安装后逐文件校验 hash；designOverrides: {2}' -f [int]$dropInSpecs.SelectedCount, (@($dropInSpecs.Components | Where-Object { $_.Selected } | ForEach-Object { $_.ComponentId + '(' + @($_.Files).Count + '文件)' }) -join ','), $(if ($script:DesignOverrides.Count) { (@($script:DesignOverrides.Keys) -join ',') } else { '(none)' }))
-        Log ('  4b) lite 排除 welook-native4k={0}（官方稳定 1080p，不装 79MB ffmpeg）；full 含 4K 工具包' -f ($excludeComponents -contains 'welook-native4k'))
+        Log ('  4b) 跳过 4K 录屏增强: {0}' -f [bool]$No4K)
         Log ('  4c) update-lock 更新/修复锁死: {0}（默认启用；组件 mods/update-lock，安装后 Assert-UpdateLock 断言）' -f $(if ($excludeComponents -contains 'update-lock') { 'SKIP(-NoUpdateLock)' } else { 'ENABLED(L2)' }))
         if ($InstallMode -eq 'lite') { Log '  5) HUAWEI SOUND：精简模式跳过（-NoSound）' }
         else {
             Log ('  5) HUAWEI SOUND：VB-CABLE={0}、.NET8={1} → {2}' -f [bool]$pre.VbCable, [bool]$pre.DotNet8, $(if ($pre.VbCable -and $pre.DotNet8) { '备份/替换 RpcClient.dll（代理 148,992B）→ 部署 HwPcModSound/DSP → 创建 HwPcMod-HwSound 任务并启动 DSP' } else { '前置缺失 → 跳过并报告原因' }))
         }
-        Log '  6) 弹窗拦截：写 HKCU\Software\Huawei\PCManager\PCOptimization\PopUpBlockingStatus=1（默认开启；记录原值）'
-        Log ('  7) 中断（如需）：失败用 exit 4；成功写 install-v2-result.json/INSTALL-V2-REPORT.md；状态目录 {0}' -f $stateDir)
+        Log ('  6) 中断（如需）：失败用 exit 4；成功写 install-v2-result.json/INSTALL-V2-REPORT.md；状态目录 {0}' -f $stateDir)
         $result.Success = ($fail.Count -eq 0)
         exit $(if ($result.Success) { 0 } else { 2 })
     }
@@ -2678,7 +2566,6 @@ try {
     $result.OfficialInstallAttempts = [int]$script:OfficialInstallAttempts
     try { $result['MbaWatcherPatched'] = ([int]$script:LastWatcherPatched) } catch { }
     $postDirFileCount = Get-PcManagerDirFileCount -Dir $actualPcDir
-    $postOptDir = if ($actualPcDir) { Join-Path $actualPcDir 'components\PCOptimization' } else { '' }
     $result.PostcheckSnapshot = [ordered]@{
         At = (Get-Date).ToString('o')
         RegistryVersion = [string]$afterCheck.Version
@@ -2687,7 +2574,6 @@ try {
         Dir = [string]$actualPcDir
         DirExists = [bool]($actualPcDir -and (Test-Path -LiteralPath $actualPcDir))
         DirFileCount = [int]$postDirFileCount
-        OptFiles = if ($postOptDir -and (Test-Path -LiteralPath $postOptDir)) { @(Get-ChildItem -LiteralPath $postOptDir -Recurse -File -ErrorAction SilentlyContinue).Count } else { 0 }
         Installed = [bool]$afterCheck.Installed
         Complete = [bool]$afterCheck.Complete
         OfficialInstallAttempts = [int]$script:OfficialInstallAttempts
@@ -2698,7 +2584,7 @@ try {
         try { [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'pcmanager-dir.txt'), $actualPcDir, (New-Object System.Text.UTF8Encoding($false))) } catch { Add-Warn ('写 pcmanager-dir.txt 失败: ' + $_.Exception.Message) }
         Log ('实际 PCManager 目录: ' + $actualPcDir)
     }
-    Log ('postcheck_snapshot: registry={0}; exe={1}; mapping={2}; dir={3}; dir_files={4}; opt_files={5}; installed={6}; complete={7}; attempts={8}; exits={9}' -f $afterCheck.Version, $afterCheck.ExeVersion, $afterCheck.VersionMapping, $actualPcDir, $postDirFileCount, [int]$result.PostcheckSnapshot.OptFiles, [bool]$afterCheck.Installed, [bool]$afterCheck.Complete, [int]$script:OfficialInstallAttempts, (@($script:OfficialInstallerExitCodes) -join ','))
+    Log ('postcheck_snapshot: registry={0}; exe={1}; mapping={2}; dir={3}; dir_files={4}; installed={5}; complete={6}; attempts={7}; exits={8}' -f $afterCheck.Version, $afterCheck.ExeVersion, $afterCheck.VersionMapping, $actualPcDir, $postDirFileCount, [bool]$afterCheck.Installed, [bool]$afterCheck.Complete, [int]$script:OfficialInstallAttempts, (@($script:OfficialInstallerExitCodes) -join ','))
     # 版本断言（FINAL-51 P0 修复）：exe FileVersion 或注册表 DisplayVersion 任一匹配 14.0.7.310 即通过。
     # 官方 C233 PCManager.exe 的 FileVersion/ProductVersion 本来就是 11.0.0.0，注册表才是 14.0.7.310；
     # 旧逻辑（exe 优先硬门）会把正常干净安装判失败。
@@ -2720,48 +2606,9 @@ try {
     $mbaRestoredCount = Restore-OriginalMbaInstallPreFiles
     $result['MbaOriginalRestored'] = $mbaRestoredCount
 
-    # ---------- FINAL-16/49：PCOptimization 三层兜底（等待稳定 → 重跑官方安装器 → payload 内置组件安装器） ----------
     Stop-PostInstallUiResidue
-    Set-InstallProgress 'pcoptimization' 45 '正在完成电脑优化组件…'
-    # 已安装完整的重复安装只需短等待；首次安装的官方组件可能异步落盘，保留较长等待。
-    $optDeadline = if ($needInstallPc) { 120 } else { 30 }
-    $opt = Assert-PcOptimizationComponents -DeadlineSeconds $optDeadline
-    if (-not $opt.Ok) {
-        if ($opt.Center -and $opt.Files -ge 240) {
-            Log 'PCOptimization 已存在但未完整：跳过一次完整官方重装，直接使用内置官方组件安装器补齐...' 'WARN'
-        } else {
-            Log 'PCOptimization 不完整：无干扰重跑一次官方安装包（仅启动 in-place watcher，不 kill 进程）...' 'WARN'
-            Set-InstallProgress 'pcoptimization' 50 '正在修复电脑优化组件（重跑官方安装器）…'
-            $ec2 = Invoke-OfficialInstaller -ArgumentString $installArgString -Attempt ([int]$script:OfficialInstallAttempts + 1)
-            if ($null -ne $ec2 -and $ec2 -ne 0) { Add-Warn ('PCOptimization 重跑官方安装器退出码: {0}' -f $ec2) }
-            Start-Sleep -Seconds 10
-            $mbaRestoredCount += Restore-OriginalMbaInstallPreFiles
-            $result['MbaOriginalRestored'] = $mbaRestoredCount
-            Stop-PostInstallUiResidue
-            $opt = Assert-PcOptimizationComponents -DeadlineSeconds 180
-        }
-    }
-    if (-not $opt.Ok) {
-        Log 'PCOptimization 仍不完整：尝试 payload 内置官方组件安装器（PCOptimization_Setup.exe /S）兜底...' 'WARN'
-        Set-InstallProgress 'pcoptimization' 55 '正在用内置官方组件安装器补齐电脑优化组件…'
-        $null = Invoke-PcOptimizationFallback
-        $opt = Assert-PcOptimizationComponents -DeadlineSeconds 180
-    }
     $result.OfficialInstallerExitCodes = @($script:OfficialInstallerExitCodes)
     $result.OfficialInstallAttempts = [int]$script:OfficialInstallAttempts
-    $result.PcOptimizationAttempts = [int]$script:PcOptAttempts
-    $result.PcOptimizationFallbackUsed = [bool]$script:PcOptFallbackUsed
-    $result.PcOptimizationFallbackExit = $script:PcOptFallbackExit
-    $result.PcOptimizationOk = [bool]$opt.Ok
-    if (-not $opt.Ok) {
-        $msg = ('PCOptimization 组件仍不完整（center={0} files={1}，目标 288）；已尝试：等待稳定、重跑官方安装器、payload 内置组件安装器' -f $opt.Center, $opt.Files)
-        if ($AllowIncompletePcOptimization) { Add-Warn ($msg + '；按 -AllowIncompletePcOptimization 继续（不推荐）') }
-        else { throw ($msg + '。为避免装出缺少“电脑优化”组件的半套系统，安装已中止；请重试或更换安装源。') }
-    } else {
-        Log ('PCOptimization 组件完整性 PASS：files={0}；center=True；fallback_used={1}' -f $opt.Files, [bool]$script:PcOptFallbackUsed)
-    }
-
-    Mark-Phase 'pcoptimization'
     $desktopState = & {
         . {
 #requires -Version 5.1
@@ -3134,7 +2981,7 @@ function Invoke-HwPcWucsPrerequisite {
 
     # ---------- Phase 2：服务快照唯一拥有服务生命周期；mods 只跑一次 ----------
     Log '调用 mods Install.ps1 ...' 'STEP'
-    Set-InstallProgress 'mods' 65 '正在应用增强组件（25 项，约 1–2 分钟）…'
+    Set-InstallProgress 'mods' 65 '正在应用增强组件和 Lite 配置（约 1–2 分钟）…'
     $script:ModPhasePrepared = $false
     $prepRc = Invoke-ModPhasePrep
     if ($prepRc -eq 3) { $result['FailKind'] = 'lock'; throw 'mod phase prepare failed: locked (exit=3)' }
@@ -3223,7 +3070,7 @@ function Invoke-HwPcWucsPrerequisite {
             }
         }
     } catch { Add-Fail ('安装后 HwMdcMod 校验异常: ' + $_.Exception.Message) }
-    # FINAL-48/50：智慧快录 WeLook/Recorder（full=welook-native4k A4FF/5B08；lite=官方稳定 9666/0FD5）
+    # 智慧快录 WeLook/Recorder
     try {
         $pcDirW = Get-PcManagerExeDir
         $expectWe = Get-DesignExpect -Rel 'WeLook.exe' -Default '9666253FBA6CC71FF2B30A4095C7A819D7F88825C3D0A21E2E314A3D3EF1F25A'
@@ -3281,7 +3128,7 @@ function Invoke-HwPcWucsPrerequisite {
             }
         }
     } catch { Add-Fail ('identity-v2 core 校验异常: ' + $_.Exception.Message) }
-    Write-SafeWelookIni
+    if (!$No4K) { Write-SafeWelookIni }
     Set-WeLookRecordingDefaults
     Mark-Phase 'mods'
     Set-InstallProgress 'sound' 84 '增强组件已应用，正在配置音频与系统项…'
@@ -3312,22 +3159,6 @@ function Invoke-HwPcWucsPrerequisite {
     $result['SoundExitCode'] = $soundExit
     Mark-Phase 'sound'
     Set-InstallProgress 'post-start' 90 '正在启动电脑管家并复核组件…'
-
-    # ---------- Phase 2.5：弹窗拦截默认开启（HKCU） ----------
-    if (-not $NoPopUpBlocking) {
-        try {
-            $regPath = 'HKCU:\Software\Huawei\PCManager\PCOptimization'
-            $prev = $null
-            try { $prev = (Get-ItemProperty -Path $regPath -Name 'PopUpBlockingStatus' -ErrorAction Stop).PopUpBlockingStatus } catch { }
-            if (-not (Test-Path -LiteralPath $regPath)) { $null = New-Item -Path $regPath -Force }
-            Set-ItemProperty -Path $regPath -Name 'PopUpBlockingStatus' -Value 1 -Type DWord -Force
-            Ensure-Dir $stateDir | Out-Null
-            $prevPath = Join-Path $stateDir 'popup-blocking-prev.json'
-            $prevObj = [ordered]@{ Key = $regPath; Name = 'PopUpBlockingStatus'; Previous = $prev; SetTo = 1; AppliedAt = (Get-Date).ToString('o') }
-            [System.IO.File]::WriteAllText($prevPath, ($prevObj | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
-            Log ('弹窗拦截已设为 1（原值={0}；记录: {1}）' -f $(if ($null -eq $prev) { '<不存在>' } else { $prev }), $prevPath)
-        } catch { Add-Warn ('弹窗拦截写入失败: ' + $_.Exception.Message) }
-    } else { Log '按 -NoPopUpBlocking 跳过弹窗拦截设置' }
 
     # ---------- Phase 2.7：无条件确保 HwSound 任务/DSP + no-bios 任务断言 ----------
     $null = Ensure-HwSoundTaskAndDsp
@@ -3405,6 +3236,10 @@ function Invoke-HwPcWucsPrerequisite {
     } catch { Add-Warn ('post-start user-settings 复应用失败: ' + $_.Exception.Message) }
     Assert-UpdateLock
     Assert-ComponentExpectations
+    $remainingChanges = @(Get-LiteChanges -Root $actualPcDir)
+    if ($remainingChanges.Count) {
+        Add-Fail ('启动后 Lite 配置校验失败: ' + ($remainingChanges.RelativePath -join ', '))
+    }
     Assert-CloudEndpoints
 
     if ($fail.Count -gt 0) { throw ('最终校验失败: ' + ($fail -join '; ')) }
@@ -3420,7 +3255,6 @@ function Invoke-HwPcWucsPrerequisite {
         PcManagerDir = $result.PcManagerDir; CustomDirRequested = $result.CustomDirRequested; CustomDirHonored = $result.CustomDirHonored
         ExeVersionMapping = $result.ExeVersionMapping; PrecheckSnapshot = $result.PrecheckSnapshot; PostcheckSnapshot = $result.PostcheckSnapshot
         CleanInstallVerified = $result.CleanInstallVerified; OfficialInstallerExitCodes = @($result.OfficialInstallerExitCodes)
-        PcOptimizationFiles = $result.PcOptimizationFiles; PcOptimizationFallbackUsed = $result.PcOptimizationFallbackUsed
         DotNet8Present = $result.DotNet8Present; VbCablePresent = $result.VbCablePresent; SoundSkipReason = $result.SoundSkipReason
         SelectedComponents = @($result.SelectedComponents); ExcludedComponents = @($result.ExcludedComponents)
         DropInComponents = @($result.DropInComponents); DropInOk = $result.DropInOk; DesignOverrides = $result.DesignOverrides
@@ -3438,7 +3272,7 @@ function Invoke-HwPcWucsPrerequisite {
     $md = [System.Collections.Generic.List[string]]::new()
     $md.Add('# HwPcMod v3（identity-v2 原生底座）安装报告'); $md.Add('')
     $md.Add(('- 结果: **{0}**；时间: {1}' -f $(if ($result.Success) { 'SUCCESS' } else { 'FAIL/PARTIAL' }), (Get-Date).ToString('o')))
-    $md.Add(('- 安装模式: {0}（{1}）；安装类型: {2}；干净安装已验证: {3}' -f $InstallMode, $(if ($InstallMode -eq 'lite') { '精简：跳过 HUAWEI SOUND + 跳过 welook-native4k（官方稳定 1080p）' } else { '完整：welook-native4k 4K 工具包；HUAWEI SOUND 默认跳过（不依赖 VB-CABLE）' }), $result.InstallKind, ([bool]$result.CleanInstallVerified)))
+    $md.Add(('- Lite 配置已应用，安装类型 {0}，干净安装已验证 {1}' -f $result.InstallKind, ([bool]$result.CleanInstallVerified)))
     $md.Add(('- 选中组件: {0}' -f (@($result.SelectedComponents) -join ', ')))
     $md.Add(('- 排除组件: {0}' -f (@($result.ExcludedComponents) -join ', ')))
     $md.Add(('- PCManager: 安装前={0} → 安装后={1}（由本安装器安装={2}）；官方安装器退出码={3}；尝试={4}' -f $result.PcManagerVersionBefore, $result.PcManagerVersionAfter, $result.PcManagerInstalledByUs, (@($result.OfficialInstallerExitCodes) -join ','), (Get-IntValue $result.OfficialInstallAttempts)))
@@ -3454,18 +3288,16 @@ function Invoke-HwPcWucsPrerequisite {
     $md.Add(('- identity_v2: version={0}; hook={1}; loader={2}; config_module={3}; ok={4}' -f $result.IdentityVersionSha, $result.IdentityHookSha, $result.IdentityLoaderSha, [bool]$result.IdentityConfigModule, [bool]$result.IdentityV2Ok))
     $md.Add(('- 官方数据修复: MachineTypeList={0}; FeatureSwitch={1}' -f $result.DataFixMachineTypeSha, $result.DataFixFeatureSwitchSha))
     $md.Add(('- 官方原版基线: ProductAdaptMgr={0}; ProductFeature={1}; OperationHomePage={2}; mainpage={3}' -f $result.BaselineProductAdaptSha, $result.BaselineProductFeatureSha, $result.BaselineOperationHomePageSha, $result.BaselineMainpageSha))
-    $md.Add(('- welook_mode={0}; WeLook.exe={1}; Recorder.dll={2}; 4k_toolkit={3}' -f $(if ($result.WelookMode) { $result.WelookMode } else { 'unknown' }), $result.WeLookSha256, $result.RecorderSha256, $(if ($result.WelookMode -eq 'native4k') { 'installed' } else { 'skipped(lite)' })))
+    $md.Add(('- welook_mode={0}; WeLook.exe={1}; Recorder.dll={2}; 4k_toolkit={3}' -f $(if ($result.WelookMode) { $result.WelookMode } else { 'unknown' }), $result.WeLookSha256, $result.RecorderSha256, $(if ($result.WelookMode -eq 'native4k') { 'installed' } else { 'skipped' })))
     $md.Add(('- WeLook/HwrecSettings stopped={0}' -f ([bool]$result.WeLookStoppedForUpgrade)))
     $md.Add(('- services stopped={0}' -f $(if ($result.ServicesStopped) { $result.ServicesStopped } else { '(none)' })))
     $md.Add(('- locked-by={0}; cleaned={1}' -f $(if ($result.LockedBy) { $result.LockedBy } else { '(none)' }), ([bool]$result.ModuleCleaned)))
     $md.Add(('- welook.ini safe defaults: preset=original fps=60 bitrate=5000000（无 width/height）；备份={0}' -f $result.WelookIniBackup))
     $md.Add(('- WeLook recordModel forced={0} (screen-only); recordbkModel=0；旧值备份={1}' -f (Get-IntValue $result.WeLookRecordModel), $result.WeLookRecordModelBackup))
     $md.Add(('- HwMdcUI restarted={0}; HwMdcMod loaded(check log MOD_COLOR_TOOL)={1}' -f ([bool]$result.HwMdcUIRestarted), ([bool]$result.HwMdcModLoaded)))
-    $md.Add(('- design_core={0}; version={1}; hwmdcmod={2}; hwsettings={3}; setting2={4}; operationhomepage={5}; murocapi_intel={6}; recorder={7}; welook={8}; identity_config_module={9}; display_paired={10}; cc_expected=352x674' -f ([bool]$result.DesignCoreOk), $result.DesignCoreSha, $result.DesignHwMdcModSha, $result.DesignHwSettingsSha, $result.DesignSetting2Sha, $result.DesignOperationHomePageUISha, $result.DesignMurocapiIntelSha, $result.DesignRecorderSha, $result.DesignWeLookSha, [bool]$result.DesignIdentityConfigModule, $(if ($null -ne $result.DisplayMgmtPaired) { [bool]$result.DisplayMgmtPaired } else { 'n/a' })))
+    $md.Add(('- design_core={0}; version={1}; hwmdcmod={2}; hwsettings={3}; setting2={4}; operationhomepage={5}; murocapi_intel={6}; recorder={7}; welook={8}; identity_config_module={9}; cc_expected=352x674' -f ([bool]$result.DesignCoreOk), $result.DesignCoreSha, $result.DesignHwMdcModSha, $result.DesignHwSettingsSha, $result.DesignSetting2Sha, $result.DesignOperationHomePageUISha, $result.DesignMurocapiIntelSha, $result.DesignRecorderSha, $result.DesignWeLookSha, [bool]$result.DesignIdentityConfigModule))
     $md.Add(('- drop-in 组件: {0}；校验文件={1}/{2}；ok={3}；designOverrides={4}' -f (@($result.DropInComponents) -join ', '), (Get-IntValue $result.DropInVerifiedFiles), (Get-IntValue $result.DropInSelectedFiles), $(if ($null -eq $result.DropInOk) { 'n/a' } else { [bool]$result.DropInOk }), $(if ($result.DesignOverrides) { (@($result.DesignOverrides.Keys) -join ', ') } else { '(none)' })))
-    $md.Add(('- ui-home-complete: 已移除（v3：AI 空间改用原生 identity-v2 + MachineTypeList + 官方 OperationHomePage，无静态假 XML）'))
     if ($result.ComponentExpectationsOk -ne $null) { $md.Add(('- 组件断言（post-install-expectations）: ok={0}；条目={1}' -f [bool]$result.ComponentExpectationsOk, @($result.ComponentExpectations).Count)) }
-    $md.Add(('- 官方组件 PCOptimization: PcOptimizationCenter={0}; 文件数={1}（目标 288）；netconf={2}; netconf_restored={3}; checks={4}; fallback_used={5}; fallback_exit={6}' -f ([bool]$result.PcOptimizationCenter), (Get-IntValue $result.PcOptimizationFiles), [bool]$result.PcOptimizationNetconf, [bool]$result.PcOptimizationNetconfRestored, (Get-IntValue $result.PcOptimizationAttempts), [bool]$result.PcOptimizationFallbackUsed, $(if ($null -eq $result.PcOptimizationFallbackExit) { 'n/a' } else { $result.PcOptimizationFallbackExit })))
     $script:phaseSummary = (@($script:PhaseTimings.Keys) | ForEach-Object { $_ + '=' + $script:PhaseTimings[$_] + 's' }) -join ', '
     $md.Add(('- 耗时: {0:N1}s（分阶段: {1}）；状态目录: `{2}`；备份根: `{3}`' -f ((Get-Date) - $script:InstallStart).TotalSeconds, $script:phaseSummary, $stateDir, $BackupRoot))
     $md.Add(('- update-lock: ok={0}；state={1}；network_policy={2}；autoupdate_zero={3}；integrity_table={4}；hosts_clean={5}；cloud_verified={6}' -f $(if ($null -eq $result.UpdateLockOk) { 'n/a' } else { [bool]$result.UpdateLockOk }), $(if ($result.UpdateLockDetail) { $result.UpdateLockDetail.StateFileStatus } else { 'n/a' }), $(if ($result.UpdateLockDetail) { $result.UpdateLockDetail.StateNetworkPolicy } else { 'n/a' }), $(if ($result.UpdateLockDetail) { $result.UpdateLockDetail.AutoUpdateZeroObserved } else { 'n/a' }), $(if ($result.UpdateLockDetail) { $result.UpdateLockDetail.IntegrityTablePresent } else { 'n/a' }), [bool]$result.HostsClean, [bool]$result.CloudVerified))
@@ -3478,9 +3310,8 @@ function Invoke-HwPcWucsPrerequisite {
     if ($result.SoundSkipReason) { $md.Add(('- HUAWEI SOUND：**未安装/已跳过**，原因: {0}' -f $result.SoundSkipReason)) }
     $md.Add(('- HUAWEI SOUND：任务 HwPcMod-HwSound={0}；DSP 运行={1}；dsp_count={2}；windowless_guard={3}；dsp_subsystem={4}' -f $result.HwSoundTaskOk, $result.HwSoundDspOk, (Get-IntValue $result.HwSoundDspCount), ([bool]$result.HwSoundWindowless), $result.HwSoundDspSubsystem))
     $md.Add(('- 首次运行：{0}' -f $result.FirstRunAgreementNote))
-    $md.Add('- 首页「AI 空间」为**静态展示**（4 张 AI 卡 + AI 对话框），点击暂不可用，属已知限制（官方 OperationHomePage.dll 的 AI 模式被服务端门控）。')
     $md.Add('- 控制中心「摄像头/AI 慧眼」卡片需要摄像头硬件 + 对应过滤驱动才能出画面/特效；无摄像头机器点击会提示硬件/驱动问题。')
-    $md.Add('- 4K 录制设置路径：控制中心 → 智慧快录 → 齿轮（设置）里选择 4K/1440p/自定义分辨率（完整安装）；精简安装保持官方稳定 1080p。')
+    if ($result.WelookMode -eq 'native4k') { $md.Add('- 在控制中心 → 智慧快录 → 设置中选择 4K、1440p 或自定义分辨率。') }
     $md.Add('- 安装无需强制重启；**建议重启电脑（可选）**，或至少重启电脑管家（HwMdcCenter/HwMdcUI 需重读 HKFG 身份）')
     $md.Add('- 卸载：使用安装器卸载项；可选择是否一并卸载电脑管家')
     if ($fail.Count -gt 0) {
