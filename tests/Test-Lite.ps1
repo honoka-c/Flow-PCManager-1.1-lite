@@ -146,10 +146,13 @@ foreach ($relative in Get-LiteXmlPaths) {
                     $target = $button.GetAttribute('userdata')
                     Assert-Node "//*[@name='tab_setting']/*[@name='$target']"
                 }
-                # Undo just the wrapper change in memory to compare all original controls.
-                $hint = $doc.SelectSingleNode('//*[@name="UltrasonicGestureOption"]')
-                foreach ($child in @($row.SelectNodes('./VerticalLayout | ./Control'))) { [void]$hint.AppendChild($child) }
-                [void]$row.ParentNode.RemoveChild($row)
+                # Compare already prepared layouts directly. With an original layout,
+                # undo just the new wrapper in memory to compare its existing controls.
+                if (!$before.SelectSingleNode('//*[@name="LiteGestureMenu"]')) {
+                    $hint = $doc.SelectSingleNode('//*[@name="UltrasonicGestureOption"]')
+                    foreach ($child in @($row.SelectNodes('./VerticalLayout | ./Control'))) { [void]$hint.AppendChild($child) }
+                    [void]$row.ParentNode.RemoveChild($row)
+                }
             }
             foreach ($key in @(
                 '//*[@name="seting_wenjian_layout"]',

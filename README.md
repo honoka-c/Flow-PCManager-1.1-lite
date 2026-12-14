@@ -8,6 +8,12 @@
 
 </div>
 
+## Lite 测试安装包
+
+配置安装包适用于已在默认目录安装华为电脑管家 14.0.7.310 的 Windows 10/11 x64 电脑。解压 ZIP 后用 §Install.cmd§ 应用配置，用 §Restore.cmd§ 恢复本次变更。基础管家另从华为官方渠道取得。安装前请阅读[配置安装包说明](packaging/lite/README.md)。
+
+已发布的测试包和 SHA-256 可在 [GitHub Releases](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases) 查阅。也可以从仓库根目录运行 §.\packaging\lite\Build-LitePackage.ps1§ 生成本地 ZIP。
+
 ## Lite 精简范围
 
 | 板块 | 本分支的改动 |
@@ -45,6 +51,7 @@
 | [安装编排](src/deployment-scripts/mods-orchestration) | 安装顺序、默认组件、备份与卸载 |
 | [安装引擎](src/deployment-scripts/installer) | 基线探测、组件部署与安装结果检查 |
 | [测试与预览](tests) | XML 转换回归测试、材料核对和离线预览 |
+| [配置安装包](packaging/lite) | 版本检查、备份还原与 ZIP 构建 |
 | [架构说明](docs/ARCHITECTURE.md) | Lite 与上游共有组件之间的关系 |
 
 Lite 的 XML 转换可在 Windows PowerShell 5.1 或 PowerShell 7 上检查。使用 `Test-Lite.ps1` 可以验证转换结果、重复转换和保留功能的布局。若有原始安装材料副本，可用下列命令核对材料及组件清单。正式安装测试需要另外进行。
