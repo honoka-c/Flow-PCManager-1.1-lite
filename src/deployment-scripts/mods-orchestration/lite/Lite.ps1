@@ -134,6 +134,164 @@ function Get-LiteDigest([byte[]]$Bytes) {
     finally { $sha.Dispose() }
 }
 
+function Get-LiteRetiredLayoutGroups {
+    @{
+        'UseMachineSkills' = @('res\layout\UseMachineSkills\',
+            'use_machine_skills','UseTipsBannerPage','UseTipsCardItem','UseTipsCardItemOverSea',
+            'UseTipsCardMenu','UseTipsCardPage','UseTipsManager')
+        'GarbageCleanupPlugin' = @('components\PCOptimization\res\layout\GarbageCleanup\',
+            'ChildGapLayout','DetailChildGapLayout','DetailTreeLayout','GarbageCleanupPageBase',
+            'GarbageCleanupPlugin','GarbageCleanupRootPage','GarbageDetailDlg','GarbageDetailFileItem',
+            'GarbageDetailLoadView','GarbageGroupView','GarbageGroupViewCheck','GarbageItemView',
+            'GarbageRiskConfirmDlg','GarbageRiskItemView','GarbageTypeView','GarbageTypeViewCheck',
+            'LargeFileCleanerDlg','TreeLayout','UserDataConfirmDlg')
+        'PopUpBlockingPlugin' = @('components\PCOptimization\res\layout\PopUpBlocking\',
+            'BlockingPopup','CaptureWindowDialog','PopUpBlockingCustomPage','PopUpBlockingHistoryPage',
+            'PopUpBlockingListCustomPage','PopUpBlockingListHistoryPage','PopUpBlockingListMainPage',
+            'PopUpBlockingMainPage','PopUpBlockingPlugin','PopUpBlockingRootPage','PopUpBlockingTipsPage')
+    }
+}
+
+function Get-LiteRetiredLayoutPaths([string]$Plugin) {
+    $groups = Get-LiteRetiredLayoutGroups
+    $names = if ($Plugin) { @($Plugin) } else { @($groups.Keys) }
+    foreach ($name in $names) {
+        $group = $groups[$name]
+        foreach ($file in $group | Select-Object -Skip 1) { $group[0] + $file + '.xml' }
+    }
+}
+
+function Assert-LiteUnlinkedFile([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    while ($null -ne $item) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked path: $Path" }
+        if ($item -is [IO.FileInfo]) { $item = $item.Directory } else { $item = $item.Parent }
+    }
+}
+
+function Read-LiteLayoutIndex([string]$Path) {
+    Assert-LiteUnlinkedFile $Path
+    $settings = [Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+    $reader = [Xml.XmlReader]::Create($Path, $settings)
+    try {
+        $doc = [Xml.XmlDocument]::new()
+        $doc.PreserveWhitespace = $true
+        $doc.XmlResolver = $null
+        $doc.Load($reader)
+        return $doc
+    } finally { $reader.Dispose() }
+}
+
+function Get-LiteOptionalFilePaths {
+    $groups = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'RetiredOptionalFiles.psd1')
+    foreach ($group in $groups.Values) { $group.Files.Keys }
+}
+
+function Get-LiteOptionalRemoval([string]$Root) {
+    $groups = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'RetiredOptionalFiles.psd1')
+    $pluginList = Read-LiteLayoutIndex (Join-Path $Root 'config\plugincfg.xml')
+    $pluginNodes = $pluginList.SelectNodes('/plugin-list/plugin/name')
+    if (!$pluginNodes.Count) { throw 'Unrecognized main plug-in registrations.' }
+    $activePlugins = @($pluginNodes | ForEach-Object { $_.InnerText.Trim() })
+
+    $relativeIndex = 'config\CheckFileIntergrity.xml'
+    $indexPath = Join-Path $Root $relativeIndex
+    Assert-LiteUnlinkedFile $indexPath
+    $original = [IO.File]::ReadAllBytes($indexPath)
+    $index = Read-LiteLayoutIndex $indexPath
+    $entries = $index.SelectNodes('/CheckFile/FileAttributes[@Path and @Sha256]')
+    if (!$entries.Count) { throw 'Unrecognized PC Manager integrity manifest.' }
+    $records = @{}
+    foreach ($entry in $entries) {
+        $relative = $entry.GetAttribute('Path').Replace('/', '\')
+        if (!$records.ContainsKey($relative)) { $records[$relative] = [Collections.Generic.List[Xml.XmlElement]]::new() }
+        $records[$relative].Add($entry)
+    }
+
+    $retiring = [Collections.Generic.List[object]]::new()
+    $removedRecords = 0
+    foreach ($name in $groups.Keys | Sort-Object) {
+        $group = $groups[$name]
+        if ($group.Plugins | Where-Object { $_ -in $activePlugins }) {
+            throw "Plug-in registration remains active for $name."
+        }
+        $candidates = [Collections.Generic.List[object]]::new()
+        $changed = $null
+        foreach ($relative in $group.Files.Keys | Sort-Object) {
+            $expected = $group.Files[$relative]
+            $file = Join-Path $Root $relative
+            if ($records.ContainsKey($relative) -and ($records[$relative] | Where-Object { $_.GetAttribute('Sha256') -ne $expected })) {
+                $changed = $relative
+                break
+            }
+            if (!(Test-Path -LiteralPath $file)) { continue }
+            Assert-LiteUnlinkedFile $file
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file).Hash -ne $expected) {
+                $changed = $relative
+                break
+            }
+            $candidates.Add([pscustomobject]@{ RelativePath = $relative; Path = $file; OriginalHash = $expected })
+        }
+        if ($changed) {
+            Write-Warning "Optional component retained because the installed version differs: $changed"
+            continue
+        }
+        $retiring.AddRange($candidates)
+        foreach ($candidate in $candidates) {
+            foreach ($record in $records[$candidate.RelativePath]) {
+                [void]$record.ParentNode.RemoveChild($record)
+                $removedRecords++
+            }
+        }
+    }
+    $change = $null
+    if ($removedRecords) {
+        $hasBom = $original.Length -ge 3 -and $original[0] -eq 239 -and $original[1] -eq 187 -and $original[2] -eq 191
+        $encoding = [Text.UTF8Encoding]::new($hasBom)
+        $bytes = $encoding.GetPreamble() + $encoding.GetBytes($index.OuterXml)
+        $change = [pscustomobject]@{
+            RelativePath = $relativeIndex; Path = $indexPath; OriginalHash = Get-LiteDigest $original
+            OutputHash = Get-LiteDigest $bytes; Bytes = [byte[]]$bytes
+        }
+    }
+    [pscustomobject]@{ Files = $retiring.ToArray(); Config = $change }
+}
+
+function Get-LiteRetiredLayouts([string]$Root) {
+    $integrityPath = Join-Path $Root 'config\CheckFileIntergrity.xml'
+    if (!(Test-Path -LiteralPath $integrityPath -PathType Leaf)) { return }
+    $integrity = Read-LiteLayoutIndex $integrityPath
+    $entries = $integrity.SelectNodes('//*[@Path and @Sha256]')
+    if (!$entries.Count) { throw 'Unrecognized PC Manager integrity manifest.' }
+    $protected = @{}
+    foreach ($entry in $entries) { $protected[$entry.GetAttribute('Path').Replace('/', '\')] = $true }
+
+    $pluginConfigs = @{
+        'config\plugincfg.xml' = @('UseMachineSkills')
+        # The native optimization process still opens BlockingPopup.xml even
+        # when its plug-in is unregistered. The old paths remain restorable.
+        'components\PCOptimization\config\frame\plugincfg.xml' = @('GarbageCleanupPlugin')
+    }
+    foreach ($relativeConfig in $pluginConfigs.Keys) {
+        $config = Join-Path $Root $relativeConfig
+        if (!(Test-Path -LiteralPath $config -PathType Leaf)) { continue }
+        $list = Read-LiteLayoutIndex $config
+        $plugins = $list.SelectNodes('/plugin-list/plugin/name')
+        if (!$plugins.Count) { throw "Unrecognized plug-in registrations: $relativeConfig" }
+        foreach ($plugin in $pluginConfigs[$relativeConfig]) {
+            if ($plugin -in @($plugins | ForEach-Object { $_.InnerText.Trim() })) { continue }
+            foreach ($relative in Get-LiteRetiredLayoutPaths $plugin) {
+                if ($protected.ContainsKey($relative)) { continue }
+                $file = Join-Path $Root $relative
+                if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+                Assert-LiteUnlinkedFile $file
+                [pscustomobject]@{ RelativePath = $relative; Path = $file }
+            }
+        }
+    }
+}
+
 function Get-LiteUninstallActions([string]$Root, [string]$BackupRoot, [string]$NewBackup, [object[]]$Current) {
     # An already transformed file produces no write on reinstall. Keep the original
     # in this installation's own backup, without replaying any older run actions.
@@ -149,24 +307,26 @@ function Get-LiteUninstallActions([string]$Root, [string]$BackupRoot, [string]$N
         $prior.SelectedComponents -notcontains 'lite') { return $Current }
 
     $index = 0
-    foreach ($relative in Get-LiteXmlPaths) {
+    foreach ($relative in @((Get-LiteXmlPaths); (Get-LiteRetiredLayoutPaths); (Get-LiteOptionalFilePaths); 'config\CheckFileIntergrity.xml')) {
         $dest = Join-Path $Root $relative
         $old = @($prior.Actions | Where-Object { $_.Destination -eq $dest })
-        if (!$old.Count -or $old[-1].Component -ne 'lite' -or $old[-1].Type -ne 'config' -or
-            !$old[0].Existed -or $old[0].Type -notin @('copy','config')) { continue }
+        if (!$old.Count -or $old[-1].Component -ne 'lite' -or $old[-1].Type -notin @('config','lite-remove') -or
+            !$old[0].Existed -or $old[0].Type -notin @('copy','config','lite-remove')) { continue }
         $first = $Current | Where-Object { $_.Destination -eq $dest } | Select-Object -First 1
         $before = if ($first) { $first.Sha256 } else { Get-Sha256 $dest }
         # Do not replace a user's subsequent edit with an older backup.
-        if (!$before -or $before -ne $old[-1].InstalledSha256) { continue }
+        if ($old[-1].Type -eq 'lite-remove') {
+            if ($first -or (Test-Path -LiteralPath $dest)) { continue }
+        } elseif (!$before -or $before -ne $old[-1].InstalledSha256) { continue }
 
         $src = [string]$old[0].Backup
         if (!$src -or [IO.Path]::GetDirectoryName($src) -ne (Join-Path $dir 'backup') -or
-            [IO.Path]::GetFileName($src) -notmatch '^(\d+_[\w.@-]+|lite\d+)\.xml$' -or
+            [IO.Path]::GetFileName($src) -notmatch '^(\d+_[\w.@ -]+|lite\d+)\.[a-z0-9]+$' -or
             !$old[0].Sha256 -or (Get-Sha256 $src) -ne $old[0].Sha256) {
             throw "Invalid original Lite backup: $relative"
         }
         $index++
-        $copy = Join-Path $NewBackup "lite$index.xml"
+        $copy = Join-Path $NewBackup ('lite' + $index + [IO.Path]::GetExtension($relative))
         [IO.File]::Copy($src, $copy, $false)
         if ((Get-Sha256 $copy) -ne $old[0].Sha256) { throw "Bad backup copy: $relative" }
         if ($first) {
@@ -177,7 +337,7 @@ function Get-LiteUninstallActions([string]$Root, [string]$BackupRoot, [string]$N
             $Current[$pos].Sha256 = $old[0].Sha256
         } else {
             [pscustomobject]@{
-                Type = 'config'; Component = 'lite'; Destination = $dest; Existed = $true
+                Type = $old[-1].Type; Component = 'lite'; Destination = $dest; Existed = $true
                 Backup = $copy; Sha256 = $old[0].Sha256; InstalledSha256 = $before
             }
         }
@@ -215,11 +375,7 @@ function Get-LiteChanges([string]$Root) {
             if ($relative -match '@|_whitelogo|Local(AllInOne|Station)Cfg|^components\\PCOptimization\\|^config\\PCOptimize\\|TipsUnifiedControlList|PlatformPackage') { continue }
             throw "Missing PC Manager layout or configuration: $relative"
         }
-        $item = Get-Item -LiteralPath $file -Force
-        while ($null -ne $item) {
-            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked path: $file" }
-            if ($item -is [IO.FileInfo]) { $item = $item.Directory } else { $item = $item.Parent }
-        }
+        Assert-LiteUnlinkedFile $file
         $original = [IO.File]::ReadAllBytes($file)
         $output = ConvertTo-LiteXml $relative $original
         $oldHash = Get-LiteDigest $original

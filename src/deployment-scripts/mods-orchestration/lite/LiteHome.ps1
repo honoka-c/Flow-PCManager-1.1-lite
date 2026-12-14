@@ -84,6 +84,13 @@ function Update-LiteHomeLayout {
             if ($control.LocalName -eq 'Label') {
                 $control.SetAttribute('bkcolor', '#00000000')
             }
+            if ($control.GetAttribute('name') -in 'AIAssistantBtn','MobileAppEngineBtn','DownLoadProgress','AppGallery','AppGalleryDownloadCancel') {
+                foreach ($attribute in @($control.Attributes)) {
+                    if ($attribute.Value -match 'drawable[/\\](AiZone|MobileAppEngine|AppGalleryPlugin)[/\\]') {
+                        $control.RemoveAttribute($attribute.Name)
+                    }
+                }
+            }
         }
     }
 }

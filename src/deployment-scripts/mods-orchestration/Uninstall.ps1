@@ -50,7 +50,7 @@ function Get-PcManagerDir {
     return 'C:\Program Files\Huawei\PCManager'
 }
 
-if ((-not $DryRun) -and (-not (Test-Admin))) {
+if ((-not $DryRun) -and (-not $script:TestMode) -and (-not (Test-Admin))) {
     if ($NoElevate) { Write-Host 'ERROR: 需要管理员权限（-NoElevate 已指定）'; exit 5 }
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-PackageDir', ('"' + $PackageDir + '"'))
     if ($PcmDir) { $argList += @('-PcmDir', ('"' + $PcmDir + '"')) }
@@ -69,6 +69,23 @@ if ([string]::IsNullOrWhiteSpace($BackupRoot)) {
     else { $BackupRoot = if (Test-Path -LiteralPath 'D:\') { 'D:\PCManagerBackup\mod-installer' } else { 'C:\ProgramData\HwPcMod\backup\mod-installer' } }
 }
 $BackupRoot = [System.IO.Path]::GetFullPath($BackupRoot).TrimEnd('\')
+function Assert-UninstallFixturePath([string]$Path) {
+    $full = [IO.Path]::GetFullPath($Path)
+    if (!$full.StartsWith($script:TestRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Uninstall TestMode path outside the fixture: $Path"
+    }
+    for ($parent = $full; $parent; $parent = [IO.Path]::GetDirectoryName($parent)) {
+        if ((Test-Path -LiteralPath $parent) -and ((Get-Item -LiteralPath $parent -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Uninstall TestMode linked path: $Path"
+        }
+    }
+}
+if ($script:TestMode) {
+    if (!$PcmDir) { throw 'Uninstall TestMode requires PcmDir.' }
+    Assert-UninstallFixturePath $pcm
+    Assert-UninstallFixturePath $BackupRoot
+    if ($StateDir) { Assert-UninstallFixturePath $StateDir }
+}
 $logPath = Join-Path $BackupRoot ('logs\uninstall-' + $ts + '.log')
 $result = [ordered]@{
     Kind = 'mod-installer-uninstall'; Timestamp = (Get-Date).ToString('o'); DryRun = [bool]$DryRun
@@ -90,7 +107,9 @@ try {
         if (Test-Path -LiteralPath $ptr) { $StateDir = (Get-Content -LiteralPath $ptr -Raw -Encoding UTF8).Trim().Split("`r`n")[0].Trim() }
     }
     if (-not $StateDir) { throw ('未找到安装记录（检查 ' + $BackupRoot + '）；不搜索其他安装记录') }
-    $state = Get-Content -LiteralPath (Join-Path $StateDir 'state.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $stateFile = Join-Path $StateDir 'state.json'
+    if ($script:TestMode) { Assert-UninstallFixturePath $stateFile }
+    $state = Get-Content -LiteralPath $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json
     if ([string]::IsNullOrWhiteSpace([string]$state.PcManagerDir) -or
         -not [string]::Equals([IO.Path]::GetFullPath([string]$state.PcManagerDir).TrimEnd('\'), [IO.Path]::GetFullPath($pcm).TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) {
         $StateDir = '' # 不向其他安装的记录目录写入结果
@@ -103,6 +122,17 @@ if ($selectedComponents.Count -gt 0) {
     $actions = @($actions | Where-Object { $selectedComponents -contains [string]$_.Component })
     Log ('按组件筛选卸载: ' + ($selectedComponents -join ', ') + '；actions=' + $actions.Count)
 }
+    if ($script:TestMode) {
+        foreach ($action in $actions) {
+            if ($action.Type -eq 'run') { throw 'Uninstall TestMode does not run component scripts.' }
+            Assert-UninstallFixturePath $action.Destination
+            if ($action.Backup) { Assert-UninstallFixturePath $action.Backup }
+        }
+    }
+    if ($actions.Type -contains 'lite-remove') {
+        . (Join-Path $scriptDir 'lite\Lite.ps1')
+        $liteDestinations = @((Get-LiteRetiredLayoutPaths); (Get-LiteOptionalFilePaths)) | ForEach-Object { Join-Path $pcm $_ }
+    }
     $result.StateDir = $StateDir
     Log ('使用安装记录: {0}（{1} 个动作）' -f $StateDir, $actions.Count)
     Log ('安装时已选组件: ' + (@($state.SelectedComponents) -join ', '))
@@ -144,6 +174,22 @@ if ($selectedComponents.Count -gt 0) {
             $a = $p.Action
             if ($p.Status -in @('undo-script-missing', 'backup-missing')) { throw $p.Detail }
             switch ($p.Type) {
+                'lite-remove' {
+                    if ($a.Destination -notin $liteDestinations) { throw 'Lite 布局还原路径不在清单中' }
+                    Assert-LiteUnlinkedFile $a.Backup
+                    if ((Get-FileHash -LiteralPath $a.Backup).Hash -ne $a.Sha256) { throw 'Lite 布局备份哈希不匹配' }
+                    if (Test-Path -LiteralPath $a.Destination) {
+                        Assert-LiteUnlinkedFile $a.Destination
+                        if (!(Test-Path -LiteralPath $a.Destination -PathType Leaf) -or
+                            (Get-FileHash -LiteralPath $a.Destination).Hash -ne $a.Sha256) {
+                            throw ('保留后来修改的布局文件: ' + $a.Destination)
+                        }
+                    } else {
+                        Assert-LiteUnlinkedFile (Split-Path $a.Destination -Parent)
+                        [IO.File]::Copy($a.Backup, $a.Destination, $false)
+                    }
+                    $result.Restored += [pscustomobject]@{ Destination = $a.Destination; Backup = $a.Backup }
+                }
                 'run' {
                     if ($a.UndoScript -and (Test-Path -LiteralPath $a.UndoScript)) {
                         $uargs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $a.UndoScript) + @($a.UndoArgs | ForEach-Object { ([string]$_).Replace('{PCM}', $pcm) })
@@ -187,7 +233,7 @@ if ($selectedComponents.Count -gt 0) {
         }
     }
 
-    if ($Restart) {
+    if ($Restart -and !$script:TestMode) {
         Log '按 -Restart 重启 HwMdcUI/HwMdcCenter（不重启 PCManager）...'
         foreach ($nm in @('HwMdcUI', 'HwMdcCenter', 'HwMdcCenterHelper')) { foreach ($pr in @(Get-Process -Name $nm -ErrorAction SilentlyContinue)) { try { Stop-Process -Id $pr.Id -Force -ErrorAction Stop } catch { } } }
         Start-Sleep -Milliseconds 800

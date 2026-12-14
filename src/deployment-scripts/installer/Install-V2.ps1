@@ -3240,6 +3240,10 @@ function Invoke-HwPcWucsPrerequisite {
     if ($remainingChanges.Count) {
         Add-Fail ('启动后 Lite 配置校验失败: ' + ($remainingChanges.RelativePath -join ', '))
     }
+    $remainingOptional = Get-LiteOptionalRemoval $actualPcDir
+    if ($remainingOptional.Files.Count) {
+        Add-Fail ('启动后又检测到 Lite 已停用的专用文件: ' + ($remainingOptional.Files.RelativePath -join ', '))
+    }
     Assert-CloudEndpoints
 
     if ($fail.Count -gt 0) { throw ('最终校验失败: ' + ($fail -join '; ')) }

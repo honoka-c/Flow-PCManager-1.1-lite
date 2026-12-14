@@ -446,8 +446,11 @@ if ($exitCode -eq 0 -and $resultValid -and -not $DryRun) {
     try {
         $idFix = Join-Path (Join-Path $PackageDir 'extras\unified-identity') 'Apply-UnifiedIdentity.ps1'
         if (Test-Path -LiteralPath $idFix) {
+            if (!$pcDirActual -or !(Test-Path -LiteralPath (Join-Path $pcDirActual 'PCManager.exe') -PathType Leaf)) {
+                throw 'Installed PC Manager path is missing from the installation result.'
+            }
             $nfcUpd = Join-Path (Join-Path $PackageDir 'mods\nfcqr') 'update-nfc-qr.ps1'
-            $idRc = Invoke-LoggedPowerShell -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$idFix,'-Mode','Apply','-NoPause','-NoLaunchUI','-PcManagerDir',$PcManagerDir,'-NfcScript',$nfcUpd)
+            $idRc = Invoke-LoggedPowerShell -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$idFix,'-Mode','Apply','-NoPause','-NoLaunchUI','-PcManagerDir',$pcDirActual,'-NfcScript',$nfcUpd)
             Write-Host ('[Run-Install-V2] Unified per-machine identity exit=' + $idRc)
         }
     } catch {

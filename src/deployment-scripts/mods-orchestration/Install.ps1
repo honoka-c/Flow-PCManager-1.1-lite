@@ -231,8 +231,8 @@ try {
             $item = [ordered]@{ Seq = $seq; Component = $cid; Type = [string]$s.type; Status = 'planned'; Detail = '' }
             switch ([string]$s.type) {
                 'lite-xml' {
-                    $item.Detail = '应用 Lite 版插件、首页及设置中心配置'
-                    foreach ($file in 'Lite.ps1','LiteHome.ps1','LiteSettings.ps1') {
+                    $item.Detail = '应用 Lite 版插件、首页及设置中心配置，移除停用插件的专用布局文件'
+                    foreach ($file in 'Lite.ps1','LiteHome.ps1','LiteSettings.ps1','RetiredOptionalFiles.psd1') {
                         $modulePath = Join-Path $PSScriptRoot "lite\$file"
                         if (!(Test-Path -LiteralPath $modulePath -PathType Leaf)) {
                             Add-Fail ('缺少 Lite 模块: ' + $modulePath)
@@ -324,6 +324,35 @@ try {
         }
         return [pscustomobject]$rec
     }
+    function Set-LiteConfigFile($Change, [string]$Component) {
+        $rec = Backup-Target -Path $Change.Path
+        if ($rec.Sha256 -ne $Change.OriginalHash) {
+            throw ('配置在备份前已改变: ' + $Change.RelativePath)
+        }
+        $temporary = Join-Path (Split-Path -Parent $Change.Path) ([IO.Path]::GetRandomFileName())
+        $stream = [IO.File]::Open($temporary, 'CreateNew', 'Write', 'None')
+        try {
+            try {
+                $stream.Write($Change.Bytes, 0, $Change.Bytes.Length)
+                $stream.Flush($true)
+            } finally { $stream.Dispose() }
+            if ((Get-Sha256 $Change.Path) -ne $Change.OriginalHash) {
+                throw ('配置在写入前已改变: ' + $Change.RelativePath)
+            }
+            [IO.File]::Replace($temporary, $Change.Path, [Management.Automation.Language.NullString]::Value)
+            $actions.Add([pscustomobject]@{
+                Type = 'config'; Component = $Component; Destination = $Change.Path
+                Backup = $rec.Backup; Sha256 = $rec.Sha256; Existed = $true
+                InstalledSha256 = $Change.OutputHash
+            })
+            if ((Get-Sha256 $Change.Path) -ne $Change.OutputHash) {
+                throw ('Lite 配置写入校验失败: ' + $Change.RelativePath)
+            }
+            Log ('Lite: ' + $Change.RelativePath)
+        } finally {
+            if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+        }
+    }
 
     # 只清理路径确认的安装目录 exe；服务由 prepare 快照管理，TestMode 不操作本机。
     Log '复制前检查安装目录 exe 占用（TestMode 跳过；不停止服务）' 'INFO'
@@ -341,40 +370,24 @@ try {
                     # the installed baseline, including any actions earlier in this transaction.
                     $changes = @(Get-LiteChanges -Root $pcm)
                     foreach ($change in $changes) {
-                        $rec = Backup-Target -Path $change.Path
-                        if ($rec.Sha256 -ne $change.OriginalHash) {
-                            throw ('配置在备份前已改变: ' + $change.RelativePath)
-                        }
-                        $tempPath = Join-Path (Split-Path -Parent $change.Path) ([IO.Path]::GetRandomFileName())
-                        $stream = [IO.File]::Open($tempPath, 'CreateNew', 'Write', 'None')
-                        try {
-                            try {
-                                $stream.Write($change.Bytes, 0, $change.Bytes.Length)
-                                $stream.Flush($true)
-                            } finally {
-                                $stream.Dispose()
-                            }
-                            if ((Get-Sha256 $change.Path) -ne $change.OriginalHash) {
-                                throw ('配置在写入前已改变: ' + $change.RelativePath)
-                            }
-                            [IO.File]::Replace($tempPath, $change.Path, [Management.Automation.Language.NullString]::Value)
-                            $actions.Add([pscustomobject]@{
-                                Type = 'config'
-                                Component = $p.Component
-                                Destination = $change.Path
-                                Backup = $rec.Backup
-                                Sha256 = $rec.Sha256
-                                Existed = $true
-                                InstalledSha256 = $change.OutputHash
-                            })
-                            if ((Get-Sha256 $change.Path) -ne $change.OutputHash) {
-                                throw ('Lite 配置写入校验失败: ' + $change.RelativePath)
-                            }
-                            Log ('Lite: ' + $change.RelativePath)
-                        } finally {
-                            if ([IO.File]::Exists($tempPath)) { [IO.File]::Delete($tempPath) }
-                        }
+                        Set-LiteConfigFile $change $p.Component
                     }
+                    $optional = Get-LiteOptionalRemoval $pcm
+                    $retired = @(Get-LiteRetiredLayouts $pcm) + $optional.Files
+                    foreach ($file in $retired) {
+                        $rec = Backup-Target -Path $file.Path
+                        if (!$rec.Existed -or !$rec.Sha256 -or (Get-Sha256 $file.Path) -ne $rec.Sha256 -or
+                            ($file.OriginalHash -and $file.OriginalHash -ne $rec.Sha256)) {
+                            throw ('待移除文件在备份时已改变: ' + $file.RelativePath)
+                        }
+                        Remove-Item -LiteralPath $file.Path -ErrorAction Stop
+                        $actions.Add([pscustomobject]@{
+                            Type = 'lite-remove'; Component = $p.Component; Destination = $file.Path
+                            Backup = $rec.Backup; Sha256 = $rec.Sha256; Existed = $true
+                        })
+                        Log ('Lite 移除专用文件: ' + $file.RelativePath)
+                    }
+                    if ($optional.Config) { Set-LiteConfigFile $optional.Config $p.Component }
                     $p.Status = 'done'
                 }
                 'copy' {

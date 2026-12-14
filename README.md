@@ -10,9 +10,9 @@
 
 ## Lite 测试安装包
 
-配置安装包适用于已在默认目录安装华为电脑管家 14.0.7.310 的 Windows 10/11 x64 电脑。解压 ZIP 后用 §Install.cmd§ 应用配置，用 §Restore.cmd§ 恢复本次变更。基础管家另从华为官方渠道取得。安装前请阅读[配置安装包说明](packaging/lite/README.md)。
+配置安装包适用于 Windows 10/11 x64，可直接用在已装流光 1.1 或华为电脑管家的电脑上。华为电脑管家的底座须为 **14.0.7.310**，并位于默认安装目录。解压 ZIP 后退出电脑管家、设置中心和协同窗口，双击 `Install.cmd` 安装。需要还原本次变更时，双击 `Restore.cmd`。[配置安装包说明与注意事项](packaging/lite/README.md)
 
-已发布的测试包和 SHA-256 可在 [GitHub Releases](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases) 查阅。也可以从仓库根目录运行 §.\packaging\lite\Build-LitePackage.ps1§ 生成本地 ZIP。
+已发布的测试包和 SHA-256 可在 [GitHub Releases](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases) 查阅。也可以从仓库根目录运行 `.\packaging\lite\Build-LitePackage.ps1` 生成本地 ZIP。全新安装的本地构建步骤见[完整安装测试版](packaging/lite/README.md#从本地材料构建完整安装测试版)。
 
 ## Lite 精简范围
 
@@ -30,7 +30,7 @@
 
 本分支沿用流光 1.1 的多屏协同、华为分享、云空间、录屏、维护中心和安装流程。安装器使用电脑管家原生设置程序，在组件事务内应用 Lite 配置。多屏协同与分享的后台配置保留供现有模块使用。
 
-真机试用只验证了首页和设置中心的界面替换。无线协同曾在电脑端发起时反复断开。同一台设备从手机发起的一次会话持续播放至少 5 分钟。触发原因仍在排查，完整安装流程和其他设备的兼容性也待验证。
+真机已验证首页和设置中心的界面精简。完整安装路径已在一台测试电脑上执行，超级终端和远程 PC 的安装后处理见[注意事项](packaging/lite/README.md#注意事项)。其他机型的兼容性仍待验证。
 
 ## 离线对照预览
 
