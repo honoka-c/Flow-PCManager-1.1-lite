@@ -2,6 +2,8 @@
 
 两种安装包均适用于 Windows 10/11 x64。[v0.2.0-rc5 附件列表](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/tag/v0.2.0-rc5)列出了每个包及对应的 `.sha256` 文件。
 
+首页、我的设备和设置中心的精简效果见[真机截图](../../README.md#界面预览)。
+
 ## 全新安装（完整离线 EXE）
 
 1. 当前电脑没有安装流光或华为电脑管家时，下载 `Flow-PCManager-Lite-0.2.0-rc5-Setup-local.exe` 和同名的 `Setup-local.sha256`。完整包自带华为电脑管家 14.0.7.310。
