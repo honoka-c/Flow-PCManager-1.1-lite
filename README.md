@@ -39,17 +39,24 @@
 
 ## 界面预览
 
-### 首页
-
-![Lite 首页，侧栏显示首页、我的设备和华为分享](assets/lite/home.png)
-
-### 我的设备
-
-![Lite 我的设备页面](assets/lite/devices.png)
-
-### 设置中心
-
-![Lite 设置中心的智慧互联页面，显示多设备协同和远程访问选项](assets/lite/settings.png)
+<table>
+  <tr>
+    <th scope="col">首页</th>
+    <th scope="col">我的设备</th>
+  </tr>
+  <tr>
+    <td><a href="assets/lite/home.png"><img src="assets/lite/home.png" width="320" alt="Lite 首页"></a></td>
+    <td><a href="assets/lite/devices.png"><img src="assets/lite/devices.png" width="320" alt="Lite 我的设备页面"></a></td>
+  </tr>
+  <tr>
+    <th scope="col">设置中心 · 智慧互联</th>
+    <th scope="col">设置中心 · 辅助功能</th>
+  </tr>
+  <tr>
+    <td><a href="assets/lite/settings.png"><img src="assets/lite/settings.png" width="320" alt="智慧互联设置，显示多设备协同和远程访问"></a></td>
+    <td><a href="assets/lite/accessibility.png"><img src="assets/lite/accessibility.png" width="320" alt="辅助功能设置，显示隔空手势和快捷录屏"></a></td>
+  </tr>
+</table>
 
 ## 离线对照预览
 
