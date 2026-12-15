@@ -8,11 +8,16 @@
 
 </div>
 
-## Lite 测试安装包
+## 下载与安装
 
-配置安装包适用于 Windows 10/11 x64，可直接用在已装流光 1.1 或华为电脑管家的电脑上。华为电脑管家的底座须为 **14.0.7.310**，并位于默认安装目录。解压 ZIP 后退出电脑管家、设置中心和协同窗口，双击 `Install.cmd` 安装。需要还原本次变更时，双击 `Restore.cmd`。[配置安装包说明与注意事项](packaging/lite/README.md)
+两种预发行包均面向 **Windows 10/11 x64**。根据电脑上现有的安装情况选择。
 
-已发布的测试包和 SHA-256 可在 [GitHub Releases](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases) 查阅。也可以从仓库根目录运行 `.\packaging\lite\Build-LitePackage.ps1` 生成本地 ZIP。全新安装的本地构建步骤见[完整安装测试版](packaging/lite/README.md#从本地材料构建完整安装测试版)。
+| 当前电脑 | 安装包 | 使用方式 |
+| --- | --- | --- |
+| 当前未安装流光或华为电脑管家 | 完整离线 EXE | 核对 EXE 对应的 SHA-256 后，双击运行安装向导。安装包包含华为电脑管家 14.0.7.310，可以从空白环境开始安装。 |
+| 已装流光 1.1 或华为电脑管家 | 配置 ZIP | 底座须为默认目录下的华为电脑管家 **14.0.7.310**。核对 ZIP 对应的 SHA-256，解压后退出管家、设置中心和协同窗口。双击 `Install.cmd` 安装，双击 `Restore.cmd` 还原本次配置变更。 |
+
+从 [v0.2.0-rc5 发布页](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/tag/v0.2.0-rc5) 下载对应安装包和校验文件。升级、清理范围和连接问题的处理方法见[安装说明与注意事项](packaging/lite/README.md)。
 
 ## Lite 精简范围
 
@@ -51,7 +56,7 @@
 | [安装编排](src/deployment-scripts/mods-orchestration) | 安装顺序、默认组件、备份与卸载 |
 | [安装引擎](src/deployment-scripts/installer) | 基线探测、组件部署与安装结果检查 |
 | [测试与预览](tests) | XML 转换回归测试、材料核对和离线预览 |
-| [配置安装包](packaging/lite) | 版本检查、备份还原与 ZIP 构建 |
+| [安装与打包](packaging/lite) | 完整 EXE、配置 ZIP、安装条件与本地构建 |
 | [架构说明](docs/ARCHITECTURE.md) | Lite 与上游共有组件之间的关系 |
 
 Lite 的 XML 转换可在 Windows PowerShell 5.1 或 PowerShell 7 上检查。使用 `Test-Lite.ps1` 可以验证转换结果、重复转换和保留功能的布局。若有原始安装材料副本，可用下列命令核对材料及组件清单。正式安装测试需要另外进行。
@@ -68,6 +73,6 @@ Lite 的 XML 转换可在 Windows PowerShell 5.1 或 PowerShell 7 上检查。�
 
 ## 许可与使用范围
 
-本分支基于独立开源项目流光 1.1，用于个人学习和兼容性测试。仓库发布源码、脚本和文档。华为官方安装包、第三方闭源组件、本机备份和诊断日志通过各自的合法渠道或本地过程取得。[免责声明](DISCLAIMER.md) · [第三方许可说明](THIRD_PARTY_NOTICES.md)
+本分支基于独立开源项目流光 1.1，用于个人学习和兼容性测试。Git 源码包含脚本和文档，二进制测试附件在 Releases 单独列出。华为电脑管家和第三方组件适用各自的许可。[免责声明](DISCLAIMER.md) · [第三方许可说明](THIRD_PARTY_NOTICES.md)
 
 仓库主体遵循 [AGPL-3.0](LICENSE)。星河互联独立模块遵循 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)，致谢 [SoulLinkIly/HiShare](https://github.com/SoulLinkIly/HiShare)。[上游流光 1.1 项目](https://github.com/NaiDao233/Flow-PCManager-1.1)
