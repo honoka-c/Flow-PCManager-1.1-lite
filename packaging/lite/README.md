@@ -1,54 +1,33 @@
-# FLOW PCManager Lite 安装说明
+# 流光 Lite 安装与升级
 
-两种安装包均适用于 Windows 10/11 x64。[v0.2.0-rc5 附件列表](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/tag/v0.2.0-rc5)列出了每个包及对应的 `.sha256` 文件。
+## RC7 正式版 · Windows 10/11 x64
 
-首页、我的设备和设置中心的精简效果见[真机截图](../../README.md#界面预览)。
+| 当前安装情况 | 双击运行的安装包 | 校验文件 |
+| --- | --- | --- |
+| 全新安装，电脑上没有流光和华为电脑管家 | [完整安装包 · 508.84 MiB](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/download/v0.2.0-rc7/Flow-PCManager-Lite-0.2.0-rc7-Setup-local.exe) | [SHA256](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/download/v0.2.0-rc7/Flow-PCManager-Lite-0.2.0-rc7-Setup-local.sha256) |
+| 默认路径安装的指定 Lite RC4，或从该 RC4 升级的 RC6 | [合并升级包 · 2.03 MiB](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/download/v0.2.0-rc7/Flow-PCManager-Lite-RC4-RC6-to-RC7-Update.exe) | [SHA256](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases/download/v0.2.0-rc7/Flow-PCManager-Lite-RC4-RC6-to-RC7-Update.exe.sha256) |
 
-## 全新安装（完整离线 EXE）
+完整包内含华为电脑管家 14.0.7.310 x64。**RC5、独立安装的 RC6、原版流光 1.1 和普通华为电脑管家均不适用此升级包。** 安装前请退出管家、设置、多屏协同和录屏，安装后建议重启。
 
-1. 当前电脑没有安装流光或华为电脑管家时，下载 `Flow-PCManager-Lite-0.2.0-rc5-Setup-local.exe` 和同名的 `Setup-local.sha256`。完整包自带华为电脑管家 14.0.7.310。
-2. 可在下载目录运行 `Get-FileHash .\Flow-PCManager-Lite-0.2.0-rc5-Setup-local.exe -Algorithm SHA256`，将结果与校验文件中的哈希比对。
-3. 双击 EXE，同意 Windows 的管理员权限提示，按向导完成安装。安装后可从开始菜单打开 `FLOW PCManager Lite` 维护中心。
+## RC7 更新日志
 
-完整安装器会检查现有管家和流光安装。已装流光或华为电脑管家且符合底座条件时，可直接使用下面的配置 ZIP。
+- **电脑优化**　清理优化后台程序、专用清理库、管家弹窗拦截管理组件和配套界面资源，同步更新安装及完整性检查清单。
+- **显示增强**　调用华为卸载程序移除 LCD_Service，完整包同步精简色彩修复资源。显示色彩可能重置，旧 RC6 备份无法恢复该服务。
+- **合并升级**　符合条件的 RC4 可一步升级到 RC7，已应用 RC6 的电脑会跳过已完成的步骤。
+- **自上次公开版 RC5 以来**　合并 RC6 的首页、辅助功能、控制中心和首次启动页精简，停用四类驱动更新推荐。此前产生的通知可能仍会显示。
 
-## 已安装流光或华为电脑管家（配置 ZIP）
+两个 EXE 均已通过安装包完整性与 SHA256 检查。升级包已在 RC4 文件副本和一台 RC6 电脑上验证。RC7 完整包的全新安装和跨机型互联仍待实测。
 
-配置包精简首页、设置中心和部分专用插件配置。要求默认安装目录下的华为电脑管家底座为 **14.0.7.310**，且原程序的华为签名有效。
+## 安装步骤
 
-1. 下载 ZIP，对照随包发布的 SHA-256，再解压到普通文件夹。
-2. 正常退出电脑管家、设置中心和当前协同窗口。
-3. 双击 `Install.cmd`。修改 `Program Files` 内的配置需要管理员授权。
-4. 安装成功后重新打开管家。先检查首页、设置中心和你常用的协同功能。
-
-已使用上一版 Lite 配置 ZIP 的用户，先运行上一版的 `Restore.cmd` 还原，再运行本版 `Install.cmd`。已安装的流光 1.1 可以继续使用。
-
-如果 Windows 提示脚本未签名，核对 ZIP 来源与 SHA-256 后，若 ZIP 的「属性」中显示「解除锁定」，可勾选后重新解压。受组织脚本签名策略管理的电脑请联系管理员。只想查看拟变更的项目，可在解压目录运行 `.\Setup-Lite.ps1 -Mode Check`。
-
-## 还原
-
-退出管家和协同窗口后双击 `Restore.cmd`。原始文件和还原记录保存在 `%ProgramFiles%\FlowPCManagerLite`。保留整个目录，直至确认无需还原。管家更新或其他程序改动相同文件后，脚本会提示版本或哈希变化，备份仍保留。
-
-## 测试范围
-
-配置 ZIP 包含 Lite 配置和事务脚本。完整 EXE 还会处理独立的 PopupGuard 和经核对的组件文件。配置副本已通过安装、重复运行和还原测试，真机已验证首页和设置中心，并走过完整安装流程。其他机型的兼容性仍待验证。
-
-许可证见 `LICENSE`，来源和分模块许可见 `THIRD_PARTY_NOTICES.md`。
+1. 下载适用的 EXE 和同一行的校验文件。在下载目录用 PowerShell 运行 `Get-FileHash .\Flow-PCManager-Lite*.exe -Algorithm SHA256`，按文件名核对哈希。
+2. 结束传输并退出相关程序，双击安装包，按向导完成安装。升级包会核对安装记录、程序和配置。若提示版本不匹配，请停止升级。
+3. 升级后 Windows 应用列表可能仍显示 RC4。查看 `C:\Program Files\FLOW PCManager Lite\RC7-Update\applied.txt`，成功时内容为 `0.2.0-rc7`。
 
 ## 注意事项
 
-- **超级终端连接失败**。确认手机和电脑均开启蓝牙并连接同一 Wi-Fi，可尝试关闭手机端 WLAN 后重新开启，再搜索设备。
-- **超级终端发现不到设备**。先确认手机和电脑已开启蓝牙并连接同一 Wi-Fi，然后在电脑管家退出华为账号并重新登录，再搜索设备。本次真机试用在电脑端重新登录后恢复了发现。
-- **智慧生活里的「远程 PC」显示设备已离线**。重装后，原来的设备卡片可能仍指向旧设备记录。在手机的「智慧生活 → 远程 PC」里添加当前电脑的新卡片，再通过新卡片连接。本次试用用新卡片恢复了远程连接。
+- 超级终端搜不到设备时，开启双方 WLAN 和蓝牙并靠近设备。若仍无法发现，可在电脑管家退出并重新登录华为账号。
+- 重装后远程 PC 显示离线时，在智慧生活的「远程 PC」中重新添加当前电脑，使用新卡片连接。
+- 旧版配置 ZIP 的 Restore.cmd 仅适用于对应的配置备份。RC7 合并升级包会实际移除组件，无法通过旧配置还原整个升级。
 
-## 从本地材料构建完整安装测试版
-
-完整安装路径使用流光 1.1.10 的安装材料，从签名有效的官方电脑管家开始安装，再部署原流光兼容组件及 Lite 精简配置。以解包所得、包含 `installer-manifest-v2.json` 的 `app` 文件夹为输入。可指定 Inno Setup 6.7 编译器生成本地 EXE。
-
-```powershell
-.\packaging\lite\Build-FullLitePayload.ps1 -SourceRoot 'D:\FLOW-original\app' -InnoCompiler 'D:\Inno Setup\ISCC.exe'
-```
-
-重组时从载荷中移除独立 PopupGuard、显示管理增强组件和电脑优化补装程序。完整安装在停用对应插件注册后，备份并移除玩机技巧和垃圾清理的专用布局文件，以及移动应用引擎、AI 空间和应用市场经核对的专用文件。后三组仅处理与 14.0.7.310 官方字节一致的文件，同步清理这些文件的完整性记录，保留其他记录。电脑优化进程仍会加载原生弹窗布局，因此这组布局继续随官方底座安装。首页仍使用 `AppGalleryManagerUtil.dll`，消息中心仍引用的 `AppDeeplinkSDK.dll` 及其依赖 `evow.dll` 也继续保留。共享的电脑优化主组件继续提供驱动、启动和性能管理。
-
-生成的 `Setup-local.exe` 含华为及其他第三方二进制文件，适用各自的许可。完整安装测试可在当前未安装华为电脑管家和流光的 Windows 10/11 x64 环境进行，安装后配对手机可进一步检查多屏协同和双向华为分享。配置副本测试和安装预检可用于核对资源移除、回滚与安装材料。
+[项目说明与精简范围](../../README.md) · [历次发布](https://github.com/honoka-c/Flow-PCManager-1.1-lite/releases)
